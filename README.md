@@ -4,9 +4,7 @@
 
 ## 安装
 
-本仓库为私有仓库。请登录 GitHub，从 [v1.0.0 Release](https://github.com/koichinoi/astrbot_plugin_rconsole/releases/tag/v1.0.0) 的 Assets 下载 `astrbot_plugin_rconsole.zip`，再用 AstrBot 的文件上传功能安装。AstrBot 通过 GitHub HTTPS 地址安装时需要匿名读取根目录的 `metadata.yaml`，因此私有仓库会提示找不到该文件。
-
-1. 在 AstrBot WebUI 的「插件」页上传 `astrbot_plugin_rconsole.zip`。也可以把压缩包内的 `astrbot_plugin_rconsole` 目录解压到 AstrBot 的 `data/plugins/`。
+1. 在 AstrBot WebUI 的「插件」页选择通过 URL 安装，填入 `https://github.com/koichinoi/astrbot_plugin_rconsole`。也可以从 [v1.0.0 Release](https://github.com/koichinoi/astrbot_plugin_rconsole/releases/tag/v1.0.0) 下载 `astrbot_plugin_rconsole.zip`，再在 WebUI 上传文件。
 2. 在 **AstrBot 实际运行的环境**安装 Node.js 22 或更新版本及 npm。如果 AstrBot 跑在 Docker 里，请在容器或自定义镜像里安装。进入 `data/plugins/astrbot_plugin_rconsole/engine` 后执行：
 
    ```sh
