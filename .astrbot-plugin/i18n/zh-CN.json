@@ -1,0 +1,8 @@
+{
+  "views": {
+    "settings": {
+      "title": "R 插件配置",
+      "description": "管理解析、点歌、Cookie 和下载设置"
+    }
+  }
+}

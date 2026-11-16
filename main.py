@@ -9,15 +9,21 @@ from astrbot.api import AstrBotConfig, logger
 from astrbot.api.event import AstrMessageEvent, MessageChain, filter
 from astrbot.api.star import Context, Star, StarTools
 
+try:
+    from .web_settings import WebSettings
+except ModuleNotFoundError as exc:
+    if exc.name != "astrbot.api.web":
+        raise
+    WebSettings = None
+
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT / "engine"
 RULES = [
     (re.compile(rule["reg"], re.ASCII), rule)
     for rule in json.loads((ROOT / "rules.json").read_text(encoding="utf-8"))
 ]
-OPTION_KEYS = frozenset(
-    json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
-) - {"nodeExecutable", "onebotMediaPath"}
+CONFIG_SCHEMA = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+OPTION_KEYS = CONFIG_SCHEMA.keys() - {"nodeExecutable", "onebotMediaPath"}
 READ_ACTIONS = {
     "get_msg", "get_group_msg_history", "get_group_file_url",
     "get_login_info", "get_status", "get_version_info",
@@ -78,7 +84,26 @@ class RConsolePlugin(Star):
         self.directory = StarTools.get_data_dir("astrbot_plugin_rconsole").resolve()
         self.process: asyncio.subprocess.Process | None = None
         self.lock = asyncio.Lock()
+        self.config_lock = asyncio.Lock()
         self.recalls: set[asyncio.Task] = set()
+        if WebSettings is not None:
+            WebSettings(context, config, CONFIG_SCHEMA, self.save_options)
+
+    async def save_options(self, changes: dict) -> None:
+        async with self.config_lock:
+            previous = {key: self.config[key] for key in changes if key in self.config}
+            self.config.update(changes)
+            try:
+                await asyncio.to_thread(self.config.save_config)
+            except OSError:
+                for key, value in changes.items():
+                    if self.config.get(key) != value:
+                        continue
+                    if key in previous:
+                        self.config[key] = previous[key]
+                    else:
+                        self.config.pop(key, None)
+                raise
 
     def engine_options(self) -> dict:
         return {key: self.config[key] for key in OPTION_KEYS if key in self.config}
@@ -146,8 +171,7 @@ class RConsolePlugin(Star):
                     result = await self.dispatch(event, payload, self.engine_options(), admin)
                 changes = result.get("changes", {})
                 if changes:
-                    self.config.update({key: value for key, value in changes.items() if key in OPTION_KEYS})
-                    await asyncio.to_thread(self.config.save_config)
+                    await self.save_options({key: value for key, value in changes.items() if key in OPTION_KEYS})
                 if result.get("busy"):
                     await event.send(MessageChain().message("R 插件正在自动清理缓存，请稍后重试。"))
                     event.stop_event()

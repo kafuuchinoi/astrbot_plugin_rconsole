@@ -2,6 +2,6 @@ name: astrbot_plugin_rconsole
 display_name: R 插件
 desc: 适用于 AstrBot OneBot v11 的分享链接解析、点歌和生活工具。
 author: zhiyu1998（原作者）
-version: v1.0.0
+version: v1.1.0
 support_platforms:
   - aiocqhttp

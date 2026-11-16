@@ -1,0 +1,8 @@
+{
+  "views": {
+    "settings": {
+      "title": "RConsole Settings",
+      "description": "Manage link parsing, music requests, credentials and downloads"
+    }
+  }
+}

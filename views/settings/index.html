@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>R 插件配置</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="page-header">
+      <h1>R 插件配置</h1>
+      <label class="search">
+        <span>搜索设置</span>
+        <input id="search" type="search" placeholder="例如：抖音、Cookie、画质" disabled>
+      </label>
+    </header>
+    <p id="load-status" class="notice" role="status">正在读取 AstrBot 插件配置…</p>
+    <form id="settings" hidden novalidate>
+      <div class="layout">
+        <nav id="groups" aria-label="配置分类"></nav>
+        <section class="panel" aria-labelledby="section-title">
+          <h2 id="section-title"></h2>
+          <div id="fields"></div>
+        </section>
+      </div>
+      <footer class="actions">
+        <p id="save-status" role="status" aria-live="polite"></p>
+        <button id="discard" class="secondary" type="button" disabled>撤销修改</button>
+        <button id="save" class="primary" type="submit" disabled>保存配置</button>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>
