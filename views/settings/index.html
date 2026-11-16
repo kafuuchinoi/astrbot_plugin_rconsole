@@ -12,11 +12,14 @@
     <header class="page-header">
       <h1>R 插件配置</h1>
       <label class="search">
-        <span>搜索设置</span>
-        <input id="search" type="search" placeholder="例如：抖音、Cookie、画质" disabled>
+        <span class="visually-hidden">搜索设置</span>
+        <input id="search" type="search" placeholder="搜索设置，如抖音、Cookie、画质" disabled>
       </label>
     </header>
-    <p id="load-status" class="notice" role="status">正在读取 AstrBot 插件配置…</p>
+    <div id="load-panel" class="notice">
+      <p id="load-status" role="status">正在读取 AstrBot 插件配置…</p>
+      <button id="retry" class="secondary" type="button" hidden>重新加载</button>
+    </div>
     <form id="settings" hidden novalidate>
       <div class="layout">
         <nav id="groups" aria-label="配置分类"></nav>
@@ -27,8 +30,10 @@
       </div>
       <footer class="actions">
         <p id="save-status" role="status" aria-live="polite"></p>
-        <button id="discard" class="secondary" type="button" disabled>撤销修改</button>
-        <button id="save" class="primary" type="submit" disabled>保存配置</button>
+        <div class="action-buttons">
+          <button id="discard" class="secondary" type="button" disabled>撤销修改</button>
+          <button id="save" class="primary" type="submit" disabled>保存配置</button>
+        </div>
       </footer>
     </form>
   </main>

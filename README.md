@@ -4,7 +4,7 @@
 
 ## 安装
 
-1. 在 AstrBot WebUI 的「插件」页选择通过 URL 安装，填入 `https://github.com/koichinoi/astrbot_plugin_rconsole`。也可以从 [v1.1.0 Release](https://github.com/koichinoi/astrbot_plugin_rconsole/releases/tag/v1.1.0) 下载 `astrbot_plugin_rconsole.zip`，再在 WebUI 上传文件。
+1. 在 AstrBot WebUI 的「插件」页选择通过 URL 安装，填入 `https://github.com/koichinoi/astrbot_plugin_rconsole`。也可以从 [最新 Release](https://github.com/koichinoi/astrbot_plugin_rconsole/releases/latest) 下载 `astrbot_plugin_rconsole.zip`，再在 WebUI 上传文件。
 2. 在 **AstrBot 实际运行的环境**安装 Node.js 22 或更新版本及 npm。如果 AstrBot 跑在 Docker 里，请在容器或自定义镜像里安装。进入 `data/plugins/astrbot_plugin_rconsole/engine` 后执行：
 
    ```sh
@@ -29,7 +29,7 @@
 
 ## 迁移配置
 
-「R 插件配置」视图可分类浏览和搜索所有设置，保存后会更新 AstrBot 原生插件配置。Cookie 和 API Key 只显示设置状态，可以替换或清除。网页已在 AstrBot 4.29.4 验证，旧版 AstrBot 可使用原生配置入口。修改 Node.js 路径或定时清理设置后，请重载插件。
+「R 插件配置」视图可分类浏览和搜索所有设置，并在解析黑名单旁显示禁用项数。保存后会更新 AstrBot 原生插件配置。Cookie 和 API Key 只显示设置状态，可以替换或清除。网页已在 AstrBot 4.29.4 验证，旧版 AstrBot 可使用原生配置入口。若视图提示设置接口尚未加载，请在插件列表启用并重载 R 插件。修改 Node.js 路径或定时清理设置后也需要重载。
 
 在 AstrBot WebUI 的 R 插件配置页中填入原 `config/tools.yaml` 的同名设置。登录命令写入的 Cookie 也会保存到 AstrBot 插件配置。原 Redis 中的信任用户名单需在新实例重新添加。媒体缓存和运行状态位于 AstrBot 的插件数据目录，默认清理时间为服务器时区的每天早上 8 点。
 

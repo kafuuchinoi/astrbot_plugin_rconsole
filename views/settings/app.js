@@ -4,7 +4,9 @@ const search = document.getElementById("search");
 const nav = document.getElementById("groups");
 const list = document.getElementById("fields");
 const title = document.getElementById("section-title");
+const loadPanel = document.getElementById("load-panel");
 const loadStatus = document.getElementById("load-status");
+const retry = document.getElementById("retry");
 const saveStatus = document.getElementById("save-status");
 const saveButton = document.getElementById("save");
 const discard = document.getElementById("discard");
@@ -24,6 +26,7 @@ const options = {
   douyinBGMSendType: [["voice", "语音"], ["card", "音乐卡片"]],
   linkSummaryResolveMode: [["general", "通用模式"], ["yuanbao", "腾讯元宝"]],
 };
+const priorityFields = ["privateResolve", "globalBlackList"];
 const labels = {
   privateResolve: "私聊自动解析",
   globalBlackList: "解析黑名单",
@@ -41,8 +44,24 @@ const labels = {
   biliSessData: "哔哩哔哩 SESSDATA",
   xCookie: "X（Twitter）Cookie",
   douyinCookie: "抖音 Cookie",
+  douyinDuration: "抖音视频时长上限",
+  douyinCompression: "压缩抖音视频",
+  douyinEnableSsrBackup: "抖音 SSR 备用解析",
+  douyinDisplayCover: "显示抖音封面",
+  douyinComments: "显示抖音评论",
+  douyinMusic: "发送抖音背景音乐",
   neteaseCookie: "网易云 Cookie",
   neteaseCloudCookie: "网易云云盘 Cookie",
+  useLocalNeteaseAPI: "使用自建网易云 API",
+  biliUseBBDown: "使用 BBDown 下载",
+  biliSmartResolution: "智能选择哔哩哔哩画质",
+  biliDisplayInfo: "显示哔哩哔哩视频信息",
+  youtubeGraphicsOptions: "YouTube 下载画质",
+  imageBatchThreshold: "图片分批发送阈值",
+  msgElementLimit: "转发消息元素上限",
+  queueConcurrency: "哔哩哔哩下载队列并发数",
+  videoDownloadConcurrency: "视频下载线程数",
+  autoclearTrashtime: "缓存自动清理时间",
   aiApiKey: "AI API Key",
   aiBaseURL: "AI 接口地址",
   aiModel: "AI 模型",
@@ -53,7 +72,7 @@ let activeGroup = groups[0];
 let saving = false;
 const drafts = new Map();
 
-function status(message = "", error = false) {
+function status(message = drafts.size ? `${drafts.size} 项更改未保存` : "所有修改均已保存", error = false) {
   saveStatus.textContent = message;
   saveStatus.classList.toggle("error", error);
 }
@@ -124,25 +143,33 @@ function makeControl(field) {
 function renderField(field) {
   const row = document.createElement("div");
   row.className = "field";
+  const description = document.createElement("div");
   const label = document.createElement("label");
   label.htmlFor = field.key;
-  label.textContent = labels[field.key] || field.label;
+  label.textContent = fieldTitle(field);
   const control = makeControl(field);
-  row.append(label);
+  const controls = document.createElement("div");
+  controls.className = field.type === "bool" ? "field-control switch" : "field-control";
+  description.append(label);
   if (field.secret) {
     const wrapper = document.createElement("div");
     const clear = document.createElement("button");
+    const credentialStatus = document.createElement("span");
     wrapper.className = "secret-input";
+    credentialStatus.className = "field-meta credential-status";
     clear.type = "button";
     function syncSecretStatus() {
       const pendingClear = drafts.get(field.key) === "";
-      control.placeholder = pendingClear ? "保存后清除" : field.configured ? "已设置 · 输入以替换" : "未设置";
+      credentialStatus.textContent = pendingClear ? "保存后清除" :
+        drafts.has(field.key) ? "替换待保存" : field.configured ? "已设置" : "未设置";
+      control.placeholder = field.configured ? "输入以替换" : "未设置";
       clear.textContent = pendingClear ? "取消清除" : "清除";
     }
     clear.hidden = !field.configured;
     clear.addEventListener("click", () => {
       if (drafts.get(field.key) === "") {
         drafts.delete(field.key);
+        status();
         updateButtons();
       } else {
         control.value = "";
@@ -153,21 +180,43 @@ function renderField(field) {
     control.addEventListener("input", syncSecretStatus);
     syncSecretStatus();
     wrapper.append(control, clear);
-    row.append(wrapper);
+    controls.append(credentialStatus, wrapper);
   } else {
-    row.append(control);
+    controls.append(control);
+    if (field.key === "globalBlackList") {
+      const count = document.createElement("span");
+      count.className = "field-meta list-count";
+      count.setAttribute("aria-live", "polite");
+      function syncCount() {
+        const pending = drafts.has(field.key);
+        const values = pending ? drafts.get(field.key) : field.value;
+        const countLabel = Array.isArray(values) ? new Set(values).size : 0;
+        count.textContent = pending ? `将禁用 ${countLabel} 项解析` : `已禁用 ${countLabel} 项解析`;
+      }
+      syncCount();
+      control.addEventListener("input", syncCount);
+      controls.prepend(count);
+    }
   }
   const details = [label.textContent !== field.label ? field.label : "", field.hint]
-    .filter(Boolean).join(" ");
+    .filter(text => text && text !== field.key)
+    .join(" ");
   if (details) {
     const hint = document.createElement("p");
     hint.className = "hint";
     hint.id = field.key + "-hint";
     hint.textContent = details;
     control.setAttribute("aria-describedby", hint.id);
-    row.append(hint);
+    description.append(hint);
   }
+  row.append(description, controls);
   return row;
+}
+
+function fieldTitle(field) {
+  if (labels[field.key]) return labels[field.key];
+  const brief = field.label.split(/[：，；]/u)[0];
+  return brief.length >= 4 ? brief : field.label;
 }
 
 function render() {
@@ -186,7 +235,11 @@ function render() {
     list.replaceChildren(empty);
     return;
   }
-  list.replaceChildren(...visible.map(renderField));
+  const ordered = query ? visible : [
+    ...visible.filter(field => priorityFields.includes(field.key)),
+    ...visible.filter(field => !priorityFields.includes(field.key)),
+  ];
+  list.replaceChildren(...ordered.map(renderField));
 }
 
 for (const group of groups) {
@@ -214,14 +267,14 @@ form.addEventListener("submit", async event => {
   for (const [key, value] of drafts) {
     const minimum = ["queueConcurrency", "videoDownloadConcurrency"].includes(key) ? 1 : -Infinity;
     if (typeof value === "number" && (!Number.isSafeInteger(value) || value < minimum)) {
-      status("请为 " + (labels[key] || fields.find(field => field.key === key).label) +
+      status("请为 " + fieldTitle(fields.find(field => field.key === key)) +
         " 填写" + (minimum === 1 ? "正整数" : "整数"), true);
       return;
     }
   }
   saving = true;
   list.inert = true;
-  status();
+  status("正在保存配置…");
   updateButtons();
   try {
     const result = await bridge.apiPost("settings", { changes: Object.fromEntries(drafts) });
@@ -238,15 +291,28 @@ form.addEventListener("submit", async event => {
   }
 });
 
-try {
-  if (!bridge) throw new Error("请从 AstrBot 的插件详情页打开此页面");
-  await bridge.ready();
-  ({ fields } = await bridge.apiGet("settings"));
-  render();
-  loadStatus.hidden = true;
-  form.hidden = false;
-  search.disabled = false;
-} catch (error) {
-  loadStatus.textContent = error.message || "读取配置失败";
-  loadStatus.classList.add("error");
+async function loadSettings() {
+  retry.hidden = true;
+  loadPanel.classList.remove("error");
+  loadStatus.textContent = "正在读取 AstrBot 插件配置…";
+  try {
+    if (!bridge) throw new Error("请从 AstrBot 的插件详情页打开此页面");
+    await bridge.ready();
+    ({ fields } = await bridge.apiGet("settings"));
+    render();
+    status();
+    loadPanel.hidden = true;
+    form.hidden = false;
+    search.disabled = false;
+  } catch (error) {
+    const message = error.message || "读取配置失败";
+    loadStatus.textContent = message.includes("未找到该路由")
+      ? "设置接口尚未加载。请在插件列表启用并重载 R 插件，再返回此处重新加载。"
+      : message;
+    loadPanel.classList.add("error");
+    retry.hidden = !bridge;
+  }
 }
+
+retry.addEventListener("click", loadSettings);
+await loadSettings();
