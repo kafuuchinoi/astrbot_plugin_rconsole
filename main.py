@@ -23,6 +23,8 @@ RULES = [
     for rule in json.loads((ROOT / "rules.json").read_text(encoding="utf-8"))
 ]
 CONFIG_SCHEMA = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+PLATFORMS = json.loads((ENGINE / "constants" / "platforms.json").read_text(encoding="utf-8"))
+RESOLVER_NAMES = {platform["id"]: platform["blacklist"] for platform in PLATFORMS}
 OPTION_KEYS = CONFIG_SCHEMA.keys() - {"nodeExecutable", "onebotMediaPath"}
 READ_ACTIONS = {
     "get_msg", "get_group_msg_history", "get_group_file_url",
@@ -87,7 +89,7 @@ class RConsolePlugin(Star):
         self.config_lock = asyncio.Lock()
         self.recalls: set[asyncio.Task] = set()
         if WebSettings is not None:
-            WebSettings(context, config, CONFIG_SCHEMA, self.save_options)
+            WebSettings(context, config, CONFIG_SCHEMA, PLATFORMS, self.save_options)
 
     async def save_options(self, changes: dict) -> None:
         async with self.config_lock:
@@ -125,23 +127,27 @@ class RConsolePlugin(Star):
     async def handle_admin(self, event: AstrMessageEvent):
         await self.handle(event, admin=True)
 
+    def rule_enabled(self, rule: dict, group: str | None) -> bool:
+        if rule.get("link"):
+            blacklist = self.config.get("globalBlackList") or []
+            return bool(group or self.config.get("privateResolve")) and (
+                RESOLVER_NAMES.get(rule["fnc"]) not in blacklist
+            )
+        if rule["fnc"] in {"pickSong", "playSong"}:
+            return bool(self.config.get("useNeteaseSongRequest"))
+        return True
+
     async def handle(self, event: AstrMessageEvent, *, admin: bool):
         msg = matching_message(event, admin=admin)
         if msg is None:
             return
         group = event.get_group_id()
-        eligible = [
-            rule for pattern, rule in RULES
+        if not any(
+            self.rule_enabled(rule, group)
+            for pattern, rule in RULES
             if (rule.get("permission") == "master") == admin
             and (group or not rule["groupOnly"])
             and pattern.search(msg)
-        ]
-        if not group and not self.config.get("privateResolve") and all(
-            rule.get("link") for rule in eligible
-        ):
-            return
-        if not self.config.get("useNeteaseSongRequest") and all(
-            rule["fnc"] in {"pickSong", "playSong"} for rule in eligible
         ):
             return
         raw = raw_event(event)

@@ -3,6 +3,8 @@ import { execFile } from "child_process";
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import fetch from "node-fetch";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import os from "os";
 import path from 'path';
 import { BILI_DOWNLOAD_METHOD, COMMON_USER_AGENT, SHORT_LINKS, TEN_THOUSAND } from "../constants/constant.js";
@@ -28,49 +30,44 @@ export function generateRandomStr(randomlength = 16) {
     return Array.from({ length: randomlength }, () => base_str.charAt(Math.floor(Math.random() * base_str.length))).join('');
 }
 
-/**
- * 下载mp3
- * @param mp3Url    MP3地址
- * @param filePath      下载目录
- * @param title     音乐名
- * @param redirect  是否要重定向
- * @param audioType 建议填写 mp3 / m4a / flac 类型
- * @returns {Promise<unknown>}
- */
-export async function downloadAudio(mp3Url, filePath, title = "temp", redirect = "manual", audioType = "mp3") {
-    // 如果没有目录就创建一个
-    await mkdirIfNotExists(filePath)
-
-    // 补充保存文件名
-    filePath += `/${title}.${audioType}`;
-    if (fs.existsSync(filePath)) {
-        logger.info(`音频已存在`);
-        fs.unlinkSync(filePath);
+/** 使用相同的安全文件名查找和写入音频缓存。 */
+export function audioCachePath(directory, title = "temp", audioType = "mp3") {
+    const cleaned = String(title).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").replace(/[.\s]+$/, "");
+    const safeTitle = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(cleaned)
+        ? "_" + cleaned : cleaned || "temp";
+    const extension = String(audioType);
+    if (!/^[a-z0-9]{1,12}$/i.test(extension)) {
+        throw new Error("无效的音频文件扩展名");
     }
+    return path.join(directory, safeTitle + "." + extension);
+}
+
+/** 下载音频到缓存目录，成功后替换目标文件。 */
+export async function downloadAudio(mp3Url, directory, title = "temp", _redirect = "manual", audioType = "mp3") {
+    const filePath = audioCachePath(directory, title, audioType);
+    await mkdirIfNotExists(directory);
+    const temporary = path.join(directory, ".audio-" + randomUUID());
 
     try {
         const response = await axios({
             method: 'get',
             url: mp3Url,
             responseType: 'stream',
+            signal: AbortSignal.timeout(120000),
             headers: {
                 "User-Agent": "Mozilla/5.0 (Linux; Android 5.0; SM-G900P Build/LRX21T) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.25 Mobile Safari/537.36"
             }
         });
 
-        // 开始下载
-        const writer = fs.createWriteStream(filePath);
-
-        response.data.pipe(writer);
-
-        return new Promise((resolve, reject) => {
-            writer.on('finish', () => resolve(filePath));
-            writer.on('error', reject);
-        });
+        await pipeline(response.data, fs.createWriteStream(temporary, { flags: "wx" }));
+        await fs.promises.rename(temporary, filePath);
+        return filePath;
 
     } catch (error) {
         logger.error(`下载音乐失败，错误信息为: ${error.message}`);
         throw error;
+    } finally {
+        await fs.promises.rm(temporary, { force: true });
     }
 }
 

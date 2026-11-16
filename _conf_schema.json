@@ -52,7 +52,8 @@
     "default": ""
   },
   "forceOverseasServer": {
-    "description": "是否强制使用海外服务器，设置为true时，Twitter、TikTok等平台将强制使用代理",
+    "description": "强制使用海外服务器模式",
+    "hint": "开启后，按海外模式请求部分平台。TikTok 和 YouTube 等下载将跳过插件代理。",
     "type": "bool",
     "default": false
   },

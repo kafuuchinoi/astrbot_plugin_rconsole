@@ -74,13 +74,15 @@ class GeneralLinkAdapter {
         // 1. https://v.ixigua.com/ienrQ5bR/
         // 2. https://www.ixigua.com/7270448082586698281
         // 3. https://m.ixigua.com/video/7270448082586698281
-        let msg = /(?:https?:\/\/)?(www|v|m)\.ixigua\.com\/[A-Za-z\d._?%&+\-=\/#]*/g.exec(link)[0];
+        let msg = /(?:https?:\/\/)?(?:www|v|m)\.ixigua\.com\/[A-Za-z\d._?%&+\-=\/#]*/.exec(link)?.[0];
+        if (!msg) throw new Error("未找到西瓜视频链接");
         // 跳转短号
         if (msg.includes("v.ixigua")) {
-            msg = await this.fetchUrl(msg, true);
+            msg = await this.fetchUrl(msg.startsWith("http") ? msg : `https://${msg}`, true);
         }
 
-        const id = /ixigua\.com\/(\d+)/.exec(msg)[1] || /\/video\/(\d+)/.exec(msg)[1];
+        const id = /ixigua\.com\/(?:video\/)?(\d+)(?=[/?#]|$)/.exec(msg)?.[1];
+        if (!id) throw new Error("无法提取西瓜视频 ID");
         const videoReq = `https://www.ixigua.com/${id}`;
         const reqLink = this.createReqLink(GENERAL_REQ_LINK, videoReq);
         return { name: "西瓜", reqLink };

@@ -229,6 +229,7 @@ async function aria2DownloadBFile(url, fullFileName, progressCallback, videoDown
 
         // Spawn aria2c 进程
         const aria2c = spawn('aria2c', aria2cArgs);
+        aria2c.once('error', reject);
 
         let totalLen = 0;
         let currentLen = 0;
@@ -294,6 +295,7 @@ async function axelDownloadBFile(url, fullFileName, progressCallback, videoDownl
             args.push(wget ? "--header" : "-H", `${key}: ${value}`);
         }
         const axel = spawn(downloadTool, [...args, "--", url]);
+        axel.once("error", reject);
         axel.stdout.setEncoding("utf8");
         logger.info(`[R插件][${downloadTool}] CDN: ${cdnHost}, 下载方式: ${downloadTool === 'wget' ? '单线程' : '多线程'}`);
 

@@ -6,6 +6,16 @@ import { CAT_LIMIT, COMMON_USER_AGENT } from "../constants/constant.js";
 import config from "../model/config.js";
 import { sendImagesInBatches } from "../utils/yunzai-util.js";
 
+async function fetchJson(url) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+}
+
+function arrayOrEmpty(value) {
+    return Array.isArray(value) ? value : [];
+}
+
 export class query extends plugin {
 
     constructor() {
@@ -39,20 +49,15 @@ export class query extends plugin {
         });
         // 加载配置
         this.toolsConfig = config.getConfig("tools");
-        this.imageBatchThreshold = this.toolsConfig.imageBatchThreshold || this.toolsConfig.douyinImageBatchThreshold || 50;
+        this.imageBatchThreshold = this.toolsConfig.imageBatchThreshold ?? this.toolsConfig.douyinImageBatchThreshold ?? 50;
     }
 
     async doctor(e) {
         const keyword = e.msg.replace("#医药查询", "").trim();
         const url = `https://server.dayi.org.cn/api/search?keyword=${encodeURIComponent(keyword)}&pageNo=1&pageSize=10`;
-        console.log(`[R插件][医药查询] 请求URL: ${url}`);
         try {
-            // Node.js需要禁用SSL验证（该服务器证书有问题）
-            const { Agent } = await import('https');
-            const response = await axios.get(url, {
-                httpsAgent: new Agent({ rejectUnauthorized: false })
-            });
-            const res = response.data.list;
+            const response = await axios.get(url, { timeout: 15000 });
+            const res = arrayOrEmpty(response.data?.list);
 
             if (!res || res.length === 0) {
                 e.reply("未找到相关医药信息");
@@ -80,15 +85,17 @@ export class query extends plugin {
 
     async cat(e) {
         const [shibes, cats] = await Promise.allSettled([
-            fetch(`https://shibe.online/api/cats?count=${CAT_LIMIT}`).then(data => data.json()),
-            fetch(`https://api.thecatapi.com/v1/images/search?limit=${CAT_LIMIT}`).then(data =>
-                data.json(),
-            ),
+            fetchJson(`https://shibe.online/api/cats?count=${CAT_LIMIT}`),
+            fetchJson(`https://api.thecatapi.com/v1/images/search?limit=${CAT_LIMIT}`),
         ]);
 
-        const shibeUrls = shibes.status === "fulfilled" ? shibes.value : [];
-        const catUrls = cats.status === "fulfilled" ? cats.value.map(item => item.url) : [];
-        const reqRes = [...shibeUrls, ...catUrls];
+        const shibeUrls = arrayOrEmpty(shibes.value);
+        const catUrls = arrayOrEmpty(cats.value).map(item => item?.url);
+        const reqRes = [...shibeUrls, ...catUrls].filter(url => typeof url === "string" && /^https?:\/\//i.test(url));
+        if (!reqRes.length) {
+            await e.reply("暂时没有获取到猫图，请稍后重试");
+            return true;
+        }
 
         e.reply("涩图也不看了,就看猫是吧");
 
@@ -108,24 +115,22 @@ export class query extends plugin {
             "https://www.ghxi.com/ghapi?type=query&n=and",
         ];
         // 一起请求
-        const promises = urls.map(url =>
-            fetch(url)
-                .then(resp => resp.json())
-                .catch(err => logger.error(err)),
-        );
-        const results = await Promise.allSettled(promises);
+        const results = await Promise.allSettled(urls.map(fetchJson));
         const msg = results
-            .filter(result => result.status === "fulfilled") // 只保留已解决的 Promise
-            .flatMap(result =>
-                result.value.data.list.map(element => {
-                    const template = `推荐软件：${element.title}\n地址：${element.url}\n`;
-                    return {
-                        message: { type: "text", text: template },
-                        nickname: e.sender.card || e.user_id,
-                        user_id: e.user_id,
-                    };
-                }),
-            );
+            .flatMap(result => arrayOrEmpty(result.value?.data?.list))
+            .filter(element => typeof element?.title === "string" && typeof element?.url === "string")
+            .map(element => {
+                const template = `推荐软件：${element.title}\n地址：${element.url}\n`;
+                return {
+                    message: { type: "text", text: template },
+                    nickname: e.sender.card || e.user_id,
+                    user_id: e.user_id,
+                };
+            });
+        if (!msg.length) {
+            await e.reply("暂时没有获取到软件推荐，请稍后重试");
+            return true;
+        }
 
         // 异步操作
         e.reply(await Bot.makeForwardMsg(msg));
@@ -136,8 +141,7 @@ export class query extends plugin {
     async buyerShow(e) {
         try {
             // 使用素言网API获取买家秀
-            const resp = await fetch("https://api.suyanw.cn/api/tbmjx.php?return=json");
-            const data = await resp.json();
+            const data = await fetchJson("https://api.suyanw.cn/api/tbmjx.php?return=json");
 
             if (data.imgurl) {
                 e.reply(segment.image(data.imgurl));
@@ -153,15 +157,16 @@ export class query extends plugin {
 
     async cospro(e) {
         // 恢复原来的cos图API
-        let [res1, res2] = (
-            await Promise.allSettled([
-                fetch("https://imgapi.cn/cos2.php?return=jsonpro").then(resp => resp.json()),
-                fetch("https://imgapi.cn/cos.php?return=jsonpro").then(resp => resp.json()),
-            ])
-        )
-            .filter(result => result.status === "fulfilled")
-            .map(result => result.value);
-        let req = [...res1.imgurls, ...res2.imgurls];
+        const results = await Promise.allSettled([
+            fetchJson("https://imgapi.cn/cos2.php?return=jsonpro"),
+            fetchJson("https://imgapi.cn/cos.php?return=jsonpro"),
+        ]);
+        const req = results.flatMap(result => arrayOrEmpty(result.value?.imgurls))
+            .filter(url => typeof url === "string" && /^https?:\/\//i.test(url));
+        if (!req.length) {
+            await e.reply("暂时没有获取到图片，请稍后重试");
+            return true;
+        }
         e.reply("哪天克火掉一定是在这个群里面...");
         let images = req.map(item => ({
             message: segment.image(encodeURI(item)),
@@ -176,6 +181,6 @@ export class query extends plugin {
     // 删除标签
     removeTag(title) {
         const titleRex = /<[^>]+>/g;
-        return title.replace(titleRex, "");
+        return String(title ?? "").replace(titleRex, "");
     }
 }

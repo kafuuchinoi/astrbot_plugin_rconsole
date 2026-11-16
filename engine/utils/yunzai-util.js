@@ -1,4 +1,5 @@
 import os from "os";
+import { fileURLToPath } from "node:url";
 
 /**
  * 将只有 text 类型的数组转换为原生的 {Bot.makeForwardMsg}
@@ -99,58 +100,51 @@ export async function getLatestImage(e, count = 10) {
  * @param count     获取群聊条数
  */
 export async function getGroupFileUrl(e, count = 10) {
-    let file_id = "";
-    let originalFileName = "";  // 保存原始消息中的文件名
+    if (!e.group_id) return "";
+    const findFile = message => Array.isArray(message)
+        ? message.find(segment => segment.type === "file" && segment.data?.file_id)
+        : undefined;
+    let file;
 
     // 如果是回复消息的话
-    if (e.message?.[0]?.type === 'reply') {
+    if (e.reply_id ?? e.message?.[0]?.id) {
         try {
-            const replyMsg = await e.bot.sendApi("get_msg", {
-                "message_id": e.message[0]?.id
-            });
-            const segments = replyMsg?.data?.message
-            for (let segment of segments) {
-                if (segment.type === "file") {
-                    file_id = segment.data?.file_id;
-                    originalFileName = segment.data?.file;
-                    break;
-                }
-            }
+            const replyMsg = await getReplyMsg(e);
+            file = findFile(replyMsg?.message);
         } catch (err) { }
     }
     // 如果是直接发送消息
-    if (!file_id) {
+    if (!file) {
         const latestChat = await e.bot.sendApi("get_group_msg_history", {
             "group_id": e.group_id,
             "count": count
         });
-        const messages = latestChat.data.messages;
+        const messages = latestChat.data?.messages || [];
         for (let i = messages.length - 1; i >= 0; i--) {
-            const message = messages?.[i]?.message;
-            if (message?.[0]?.type === "file") {
-                file_id = message?.[0].data?.file_id;
-                originalFileName = message?.[0].data?.file || "";
-                break;
-            }
+            file = findFile(messages[i]?.message);
+            if (file) break;
         }
     }
-    if (file_id === "") {
+    if (!file) {
         logger.info('未找到群文件');
         return "";
     }
+    const file_id = String(file.data.file_id);
+    const originalFileName = file.data.file;
     // 获取文件信息
     let latestFileUrl = await e.bot.sendApi("get_group_file_url", {
         "group_id": e.group_id,
         "file_id": file_id
     });
-    let cleanPath = decodeURIComponent(latestFileUrl.data.url)
+    let cleanPath = latestFileUrl.data?.url;
+    if (typeof cleanPath !== "string" || !cleanPath) return "";
     // 适配 NapCat 和 LLBot
-    if (cleanPath.startsWith("https")) {
+    if (/^https?:\/\//i.test(cleanPath)) {
         // https://njc-download.ftn.qq.com/....
         const urlObj = new URL(cleanPath);
         // 检查URL中是否包含 fname 参数
         if (urlObj.searchParams.has('fname')) {
-            const fname = decodeURIComponent(urlObj.searchParams.get('fname'));
+            const fname = urlObj.searchParams.get('fname');
             // 尝试从 file_id 提取文件名 (旧版 NapCat 格式: /xxx.歌手-歌名.扩展名)
             const fileIdMatch = file_id.match(/\.(.+)\.(\w+)$/);
 
@@ -199,8 +193,8 @@ export async function getGroupFileUrl(e, count = 10) {
             cleanPath: urlObj.toString(),
             file_id
         };
-    } else if (cleanPath.startsWith('file:///')) {
-        cleanPath = cleanPath.replace('file:///', '')
+    } else if (cleanPath.startsWith("file:")) {
+        cleanPath = fileURLToPath(cleanPath);
     }
 
     return { cleanPath, file_id };
@@ -211,15 +205,10 @@ export async function getGroupFileUrl(e, count = 10) {
  * @param e
  */
 export async function getReplyMsg(e) {
-    const msgList = await e.bot.sendApi("get_group_msg_history", {
-        "group_id": e.group_id,
-        "count": 1
-    });
-    let msgId = msgList.data.messages[0]?.message[0]?.data.id
-    let msg = await e.bot.sendApi("get_msg", {
-        "message_id": msgId
-    })
-    return msg.data
+    const id = e.reply_id ?? e.message?.find(item => item.type === "reply")?.id;
+    if (!id) return null;
+    const result = await e.bot.sendApi("get_msg", { message_id: id });
+    return result.data;
 }
 
 /**

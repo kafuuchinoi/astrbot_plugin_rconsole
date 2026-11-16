@@ -1,12 +1,13 @@
 import axios from "axios";
 import fs from "node:fs";
+import path from "node:path";
 import { formatTime, toGBorTB } from '../utils/other.js'
 import puppeteer from "../render.js";
 import PickSongList from "../model/pick-song.js";
 import NeteaseMusicInfo from '../model/neteaseMusicInfo.js'
 import { NETEASE_API_CN, NETEASE_SONG_DOWNLOAD, NETEASE_TEMP_API } from "../constants/tools.js";
 import { COMMON_USER_AGENT, REDIS_YUNZAI_ISOVERSEA, REDIS_YUNZAI_SONGINFO, REDIS_YUNZAI_CLOUDSONGLIST } from "../constants/constant.js";
-import { downloadAudio, retryAxiosReq } from "../utils/common.js";
+import { audioCachePath, downloadAudio, retryAxiosReq } from "../utils/common.js";
 import { redisExistKey, redisGetKey, redisSetKey } from "../utils/redis-util.js";
 import { checkAndRemoveFile, checkFileExists, splitPaths } from "../utils/file.js";
 import { sendMusicCard, sendCustomMusicCard, getGroupFileUrl, getReplyMsg } from "../utils/yunzai-util.js";
@@ -67,8 +68,7 @@ export class songRequest extends plugin {
     }
 
     /**
-     * 热读取点歌相关配置（锅巴改完无需重启）
-     * 使用 getYaml(..., false) 避免重复注册 watcher
+     * 从 AstrBot 读取本次点歌的配置。
      */
     refreshSongRequestConfig() {
         this.toolsConfig = config.getYaml("tools", false) || config.getConfig("tools") || {};
@@ -189,12 +189,12 @@ export class songRequest extends plugin {
             const platformId = this.songRequestPlatform;
 
             if (platformId === 'kugou' && !this.kugouApiServer) {
-                e.reply('未配置酷狗 API 地址，请先在锅巴 / tools.yaml 填写 kugouApiServer');
+                e.reply('请在 R 插件配置中填写酷狗 API 地址');
                 return true;
             }
 
             if (platformId === 'qq' && !this.qqMusicCookie) {
-                e.reply('未配置 QQ 音乐 Cookie（tools.qqMusicCookie），搜索结果可能受限，可在锅巴/浏览器登录 https://y.qq.com 后复制');
+                e.reply('QQ 音乐 Cookie 未配置，搜索结果可能受限。可登录 https://y.qq.com 后复制 Cookie 到 R 插件配置');
             }
 
             try {
@@ -308,12 +308,12 @@ export class songRequest extends plugin {
         const songType = match[2] || '1';
         const platformId = this.songRequestPlatform;
         if (platformId === 'kugou' && !this.kugouApiServer) {
-            e.reply('未配置酷狗 API 地址，请先在锅巴 / tools.yaml 填写 kugouApiServer');
+            e.reply('请在 R 插件配置中填写酷狗 API 地址');
             return true;
         }
 
         if (platformId === 'qq' && !this.qqMusicCookie) {
-            e.reply('未配置 QQ 音乐 Cookie（tools.qqMusicCookie），搜索结果可能受限，可在锅巴/浏览器登录 https://y.qq.com 后复制');
+            e.reply('QQ 音乐 Cookie 未配置，搜索结果可能受限。可登录 https://y.qq.com 后复制 Cookie 到 R 插件配置');
         }
 
         try {
@@ -565,7 +565,7 @@ export class songRequest extends plugin {
                 return;
             }
         }
-        let path = this.getCurDownloadPath(e) + '/' + desc + '-' + title + '.' + FileSuffix;
+        let path = audioCachePath(this.getCurDownloadPath(e), desc + '-' + title, FileSuffix);
         let fileExists = await checkFileExists(path);
 
         if (!fileExists) {
@@ -617,55 +617,34 @@ export class songRequest extends plugin {
                 return;
             }
 
-            let { cleanPath, file_id, fileName: extractedFileName, fileFormat: extractedFormat } = result;
-            // NapCat 和 LLBot 解决方案
-            if (cleanPath.startsWith("https")) {
-                const songName = extractedFileName || file_id.match(/\.(.*?)\.(\w+)$/)?.[1];
-                const format = extractedFormat || file_id.match(/\.(.*?)\.(\w+)$/)?.[2];
-                const path = `${this.getCurDownloadPath(e)}/${songName}.${format}`;
-                // 检测文件是否存在 已提升性能
-                if (await checkFileExists(path)) {
-                    // 如果文件已存在
-                    logger.mark(`[R插件][云盘] 上传路径审计：已存在下载文件`);
-                    cleanPath = path;
-                } else {
-                    // 如果文件不存在
-                    logger.mark(`[R插件][云盘] 上传路径审计：不存在下载文件，将进行下载...`);
-                    cleanPath = await downloadAudio(cleanPath, this.getCurDownloadPath(e), songName, "manual", format);
-                }
-            }
-            logger.info(`[R插件][云盘] 上传路径审计： ${cleanPath}`);
-            // 使用 splitPaths 提取信息
-            const [{ dir: dirPath, fileName, extension, baseFileName }] = splitPaths(cleanPath);
-            // 文件名拆解为两部分
-            const parts = baseFileName.trim().match(/^([\s\S]+)\s*-\s*([\s\S]+)$/);
-            // 命令不规范检测
-            if (parts == null || parts.length < 2) {
+            const { cleanPath, file_id, fileName, fileFormat } = result;
+            const remote = /^https?:\/\//i.test(cleanPath);
+            const idParts = file_id?.match(/\.(.*?)\.(\w+)$/);
+            const [{ extension, baseFileName }] = splitPaths(cleanPath);
+            const songName = remote ? fileName || idParts?.[1] : baseFileName;
+            const format = remote ? fileFormat || idParts?.[2] : extension.slice(1);
+            const parts = songName?.trim().match(/^(.+)-(.+)$/s);
+            if (!parts?.[1].trim() || !parts[2].trim() || !/^[a-z0-9]{1,12}$/i.test(format || "")) {
                 logger.warn("[R插件][云盘] 上传路径审计：命名不规范");
                 e.reply("请规范上传文件的命名：歌手-歌名，例如：梁静茹-勇气");
                 return true;
             }
-            // 直接提取歌手和歌名
-            const title = parts[2].replace(/^\s+|\s+$/g, '');
-            const artist = parts[1].replace(/^\s+|\s+$/g, '');
-            // 规范化拼接出：歌手-歌名.后缀（去掉可能存在的多余空格）
-            const normalizedFileName = `${dirPath}/${artist}-${title}${extension}`;
-            const tags = {
-                title: title,
-                artist: artist
-            };
-            // 写入元数据
-            let success = NodeID3.write(tags, cleanPath); // 如果不是mp3可能会有问题？需要测试 暂时先摸了
-            if (success) logger.info('[R插件][云盘] 写入元数据成功');
-            // 重命名为规范的 歌手-歌名 格式
-            if (cleanPath !== normalizedFileName) {
-                if (fs.existsSync(normalizedFileName)) {
-                    fs.unlinkSync(normalizedFileName);
+            const artist = parts[1].trim();
+            const title = parts[2].trim();
+            const directory = this.getCurDownloadPath(e);
+            const cacheTitle = artist + "-" + title;
+            uploadFilePath = audioCachePath(directory, cacheTitle, format);
+            if (remote) {
+                if (!await checkFileExists(uploadFilePath)) {
+                    uploadFilePath = await downloadAudio(cleanPath, directory, cacheTitle, "manual", format);
                 }
-                fs.renameSync(cleanPath, normalizedFileName);
+            } else if (path.resolve(cleanPath) !== path.resolve(uploadFilePath)) {
+                await fs.promises.mkdir(directory, { recursive: true });
+                await fs.promises.copyFile(cleanPath, uploadFilePath);
             }
-
-            uploadFilePath = normalizedFileName;
+            if (format.toLowerCase() === "mp3" && NodeID3.write({ title, artist }, uploadFilePath)) {
+                logger.info("[R插件][云盘] 写入元数据成功");
+            }
         } else {
             // 解析卡片消息数据
             const musicUrlReg = /(http:|https:)\/\/music\.163\.com\/song\/media\/outer\/url\?id=(\d+)/;
@@ -697,7 +676,7 @@ export class songRequest extends plugin {
             }
 
             // 优先判断本地是否有文件
-            let path = this.getCurDownloadPath(e) + '/' + desc + '-' + title + '.' + FileSuffix;
+            let path = audioCachePath(this.getCurDownloadPath(e), desc + '-' + title, FileSuffix);
             let fileExists = await checkFileExists(path);
 
             if (!fileExists) {
@@ -754,7 +733,7 @@ export class songRequest extends plugin {
                     } catch (error) {
                         logger.error('歌曲信息匹配错误', error);
                     }
-                    this.songCloudUpdate(e);
+                    await this.songCloudUpdate(e);
                     return res;
 
                 } else {
@@ -870,7 +849,7 @@ export class songRequest extends plugin {
 
     // 网易云音乐下载策略
     neteasePlay(e, pickSongUrl, songWikiUrl, songInfo, pickNumber = 0, isCkExpired, isCloudSong = false) {
-        axios.get(pickSongUrl, {
+        return axios.get(pickSongUrl, {
             headers: {
                 "User-Agent": COMMON_USER_AGENT,
                 "Cookie": this.getCookie(isCloudSong)
@@ -958,7 +937,7 @@ export class songRequest extends plugin {
                 e.reply(img);
             }
             // 动态判断后缀名
-            let musicExt = resp.data.data?.[0]?.type
+            const musicExt = resp.data.data?.[0]?.type || "mp3";
             FileSuffix = musicExt
             let cardSentSuccessfully = false;
             try {
@@ -990,7 +969,7 @@ export class songRequest extends plugin {
                 cardSentSuccessfully = false;
             }
             // 下载音乐
-            downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt)
+            return downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt)
                 .then(async path => {
                     if (!cardSentSuccessfully) {
                         try {

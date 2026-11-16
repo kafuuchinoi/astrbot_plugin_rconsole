@@ -39,7 +39,7 @@ export class help extends plugin {
 
     async version() {
         const data = await Help.get(this.e);
-        await this.reply("R 插件 AstrBot 移植版 v1.2.1（上游版本 " + data.version + "）");
+        await this.reply("R 插件 AstrBot 移植版 v1.3.0（上游版本 " + data.version + "）");
     }
 
     async update() {

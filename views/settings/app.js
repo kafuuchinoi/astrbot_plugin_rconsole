@@ -11,13 +11,11 @@ const saveStatus = document.getElementById("save-status");
 const saveButton = document.getElementById("save");
 const discard = document.getElementById("discard");
 
+const platformGroup = { name: "解析平台" };
 const groups = [
   { name: "通用与部署", match: /^(privateResolve|global|nodeExecutable|onebotMediaPath|proxy|identifyPrefix|forceOverseasServer|deepl)/ },
-  { name: "哔哩哔哩", match: /^bili/ },
-  { name: "抖音", match: /^douyin/ },
+  platformGroup,
   { name: "点歌与云盘", match: /^(songRequest|netease|kugou|qqMusic|useLocalNeteaseAPI|useNeteaseSongRequest|isSendVocal)/ },
-  { name: "其他平台", match: /^(youtube|xCookie|xiaohongshu|xiaoheihe|weibo|weixin)/ },
-  { name: "AI 总结", match: /^(ai|linkSummary)/ },
   { name: "下载与缓存", match: /.*/ },
 ];
 const options = {
@@ -43,6 +41,11 @@ const labels = {
   deeplApiUrls: "DeepL 接口地址",
   biliSessData: "哔哩哔哩 SESSDATA",
   xCookie: "X（Twitter）Cookie",
+  xiaoheiheCookie: "小黑盒 Cookie",
+  weiboCookie: "微博 Cookie",
+  weixinChannelYuanbaoCookie: "视频号 / 腾讯元宝 Cookie",
+  qqMusicCookie: "QQ 音乐 Cookie",
+  kugouCookie: "酷狗音乐 Cookie",
   douyinCookie: "抖音 Cookie",
   douyinDuration: "抖音视频时长上限",
   douyinCompression: "压缩抖音视频",
@@ -68,7 +71,9 @@ const labels = {
 };
 
 let fields = [];
+let platforms = [];
 let activeGroup = groups[0];
+let activePlatform = null;
 let saving = false;
 const drafts = new Map();
 
@@ -227,19 +232,145 @@ function searchRank(field, query) {
   return -1;
 }
 
+function platformTitle(platform) {
+  return platform.title || platform.blacklist;
+}
+
+function platformFields(platform) {
+  return fields.filter(({ key }) => platform.settings?.includes(key) ||
+    platform.prefixes?.some(prefix => key.startsWith(prefix)));
+}
+
+function blacklistField() {
+  return fields.find(field => field.key === "globalBlackList");
+}
+
+function blacklist() {
+  return drafts.get("globalBlackList") ?? blacklistField().value;
+}
+
+function showPlatform(platform) {
+  activeGroup = platformGroup;
+  activePlatform = platform;
+  search.value = "";
+  render();
+  window.scrollTo(0, 0);
+}
+
+function platformCard(platform, detail, onChange) {
+  const card = document.createElement("article");
+  card.className = "platform-card";
+  card.dataset.platform = platform.id;
+  const label = document.createElement("div");
+  label.className = "platform-name";
+  const name = platformTitle(platform);
+  if (detail) {
+    label.textContent = name;
+  } else {
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "platform-open";
+    open.textContent = name;
+    open.addEventListener("click", () => showPlatform(platform));
+    label.append(open);
+  }
+  const detailText = document.createElement("p");
+  detailText.className = "platform-settings-count";
+  const optionCount = platformFields(platform).length;
+  detailText.textContent = platform.services?.join("、") ||
+    (optionCount ? `${optionCount} 项专属设置` : "使用通用设置");
+  label.append(detailText);
+  const toggle = document.createElement("input");
+  toggle.type = "checkbox";
+  toggle.setAttribute("aria-label", `启用${name}解析`);
+  const state = document.createElement("span");
+  state.className = "platform-state";
+  function sync() {
+    toggle.checked = !blacklist().includes(platform.blacklist);
+    const savedEnabled = !blacklistField().value.includes(platform.blacklist);
+    state.textContent = toggle.checked === savedEnabled
+      ? (toggle.checked ? "已启用" : "已禁用")
+      : (toggle.checked ? "待启用" : "待禁用");
+    state.classList.toggle("enabled", toggle.checked);
+  }
+  toggle.addEventListener("change", () => {
+    const values = blacklist();
+    const next = toggle.checked
+      ? values.filter(value => value !== platform.blacklist)
+      : [...values, platform.blacklist];
+    setDraft(blacklistField(), next);
+    sync();
+    onChange?.();
+  });
+  sync();
+  const controls = document.createElement("div");
+  controls.className = "platform-controls";
+  controls.append(state, toggle);
+  card.append(label, controls);
+  return card;
+}
+
+function renderPlatforms(items, summary = false) {
+  const section = document.createElement("section");
+  section.className = "platform-section";
+  const count = document.createElement("p");
+  count.className = "field-meta";
+  count.setAttribute("aria-live", "polite");
+  function refreshCount() {
+    const blocked = blacklist();
+    const total = items.filter(platform => blocked.includes(platform.blacklist)).length;
+    count.textContent = drafts.has("globalBlackList")
+      ? `共 ${items.length} 个平台 · 保存后 ${total} 个禁用`
+      : `共 ${items.length} 个平台 · ${total} 个已禁用`;
+  }
+  if (summary) {
+    refreshCount();
+    section.append(count);
+  }
+  const grid = document.createElement("div");
+  grid.className = "platform-grid";
+  grid.append(...items.map(platform => platformCard(platform, false, summary ? refreshCount : null)));
+  section.append(grid);
+  return section;
+}
+
+function renderPlatformDetail(platform) {
+  title.textContent = platformTitle(platform);
+  const section = document.createElement("section");
+  section.className = "platform-section";
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "platform-back";
+  back.textContent = "返回全部解析平台";
+  back.addEventListener("click", () => showPlatform(null));
+  section.append(back, platformCard(platform, true));
+  list.replaceChildren(section, ...platformFields(platform).map(renderField));
+}
+
 function render() {
   const query = search.value.trim().toLowerCase();
   for (const [index, button] of [...nav.children].entries()) {
     button.setAttribute("aria-current", String(!query && groups[index] === activeGroup));
   }
   title.textContent = query ? "搜索结果" : activeGroup.name;
+  if (!query && activeGroup === platformGroup) {
+    if (activePlatform) renderPlatformDetail(activePlatform);
+    else list.replaceChildren(renderPlatforms(platforms, true));
+    return;
+  }
+  const matchingPlatforms = query ? platforms.filter(platform =>
+    [platformTitle(platform), platform.blacklist, ...(platform.aliases || []), ...(platform.services || [])]
+      .some(label => label.toLowerCase().includes(query))
+  ) : [];
+  const platformKeys = new Set(platforms.flatMap(platform => platformFields(platform).map(field => field.key)));
   const visible = query
     ? fields.map(field => ({ field, rank: searchRank(field, query) }))
         .filter(({ rank }) => rank >= 0)
         .sort((a, b) => a.rank - b.rank)
         .map(({ field }) => field)
-    : fields.filter(field => groups.find(group => group.match.test(field.key)) === activeGroup);
-  if (visible.length === 0) {
+    : fields.filter(field => groups.find(group => group.match?.test(field.key)) === activeGroup
+        && (activeGroup !== groups.at(-1) || !platformKeys.has(field.key)));
+  if (visible.length === 0 && matchingPlatforms.length === 0) {
     const empty = document.createElement("p");
     empty.className = "field";
     empty.textContent = "没有匹配的设置";
@@ -250,7 +381,8 @@ function render() {
     ...visible.filter(field => priorityFields.includes(field.key)),
     ...visible.filter(field => !priorityFields.includes(field.key)),
   ];
-  list.replaceChildren(...ordered.map(renderField));
+  const sections = matchingPlatforms.length ? [renderPlatforms(matchingPlatforms)] : [];
+  list.replaceChildren(...sections, ...ordered.map(renderField));
 }
 
 for (const group of groups) {
@@ -259,6 +391,7 @@ for (const group of groups) {
   button.textContent = group.name;
   button.addEventListener("click", () => {
     activeGroup = group;
+    activePlatform = null;
     search.value = "";
     render();
     window.scrollTo(0, 0);
@@ -309,7 +442,11 @@ async function loadSettings() {
   try {
     if (!bridge) throw new Error("请从 AstrBot 的插件详情页打开此页面");
     await bridge.ready();
-    ({ fields } = await bridge.apiGet("settings"));
+    const result = await bridge.apiGet("settings");
+    if (!Array.isArray(result.platforms)) {
+      throw new Error("解析平台列表尚未加载。请在插件列表重载 R 插件。");
+    }
+    ({ fields, platforms } = result);
     render();
     status();
     loadPanel.hidden = true;

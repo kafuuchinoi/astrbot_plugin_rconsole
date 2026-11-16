@@ -21,9 +21,10 @@ def valid_value(key: str, value: object, kind: str) -> bool:
 
 
 class WebSettings:
-    def __init__(self, context, config, schema, save):
+    def __init__(self, context, config, schema, platforms, save):
         self.config = config
         self.schema = schema
+        self.platforms = platforms
         self.save = save
         route = "/astrbot_plugin_rconsole/settings"
         context.register_web_api(route, self.get_settings, ["GET"], "读取 R 插件设置")
@@ -48,7 +49,10 @@ class WebSettings:
     async def get_settings(self):
         if not request.username:
             return error_response("请登录 AstrBot 后再打开配置页", status_code=401)
-        return json_response({"fields": self.fields()}, headers={"Cache-Control": "no-store"})
+        return json_response(
+            {"fields": self.fields(), "platforms": self.platforms},
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def update_settings(self):
         if not request.username:

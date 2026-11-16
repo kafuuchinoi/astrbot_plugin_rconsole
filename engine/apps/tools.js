@@ -471,7 +471,7 @@ export class tools extends plugin {
         // 加载抖音背景音乐发送方式
         this.douyinBGMSendType = this.toolsConfig.douyinBGMSendType ?? 'voice';
         // 加载全局图片分批阈值（向后兼容旧配置名）
-        this.imageBatchThreshold = this.toolsConfig.imageBatchThreshold || this.toolsConfig.douyinImageBatchThreshold || 50;
+        this.imageBatchThreshold = this.toolsConfig.imageBatchThreshold ?? this.toolsConfig.douyinImageBatchThreshold ?? 50;
         // 加载全局单条消息元素限制
         this.msgElementLimit = this.toolsConfig.msgElementLimit || 50;
         // 加载小红书Cookie
@@ -1660,6 +1660,14 @@ export class tools extends plugin {
             logger.info(`[R插件][全局解析控制] ${RESOLVE_CONTROLLER_NAME_ENUM.tiktok} 已拦截`);
             return false;
         }
+        // 分享文本可能同时包含标题和多个链接，只将 TikTok 的实际 URL 交给 yt-dlp。
+        const links = e.msg.match(/https?:\/\/[^\s<>"'，。；！、（）【】《》]+/gi) || [];
+        const shareUrl = links.filter(link => URL.canParse(link))
+            .map(link => new URL(link))
+            .find(link => !link.username && !link.password &&
+                ["www.tiktok.com", "vt.tiktok.com", "vm.tiktok.com"].includes(link.hostname));
+        if (!shareUrl) return false;
+
         // 判断海外
         const isOversea = await this.isOverseasServer();
         // 如果不是海外用户且没有梯子直接返回
@@ -1667,12 +1675,9 @@ export class tools extends plugin {
             e.reply("检测到没有梯子，无法解析TikTok");
             return false;
         }
-        // 处理链接
-        let url = e.msg.trim();
-        // 去除多余参数
-        const parsedUrl = new URL(url);
-        parsedUrl.search = '';
-        const cleanedTiktokUrl = parsedUrl.toString();
+        const url = shareUrl.href;
+        shareUrl.search = "";
+        const cleanedTiktokUrl = shareUrl.href;
         // 下载逻辑
         const path = this.getCurDownloadPath(e);
         const rawTitle = (await ytDlpGetTilt(url, isOversea, this.myProxy)).toString().replace(/\n/g, '');
@@ -4607,7 +4612,7 @@ export class tools extends plugin {
 
         try {
             const isWeixinArticle = /mp\.weixin\.qq\.com/i.test(summaryLink);
-            // 运行时读取模型，避免构造时缓存导致锅巴切换不生效
+            // 使用当前配置中的元宝模型。
             const yuanbaoModel = toolsConfig.linkSummaryYuanbaoModel
                 || this.linkSummaryYuanbaoModel
                 || 'hunyuan_gpt_175B_0404';
@@ -4644,7 +4649,7 @@ export class tools extends plugin {
                 return await this._generalLinkShareSummary(e, summaryLink, name);
             }
             // 未配置自配 AI，无法回退，直接报错
-            e.reply(`${this.identifyPrefix}识别：${name}（元宝模式）解析失败：${err.message}\n\n未配置自配 AI 接口，无法自动回退。可尝试：\n1. 检查元宝 Cookie 是否失效（#设置视频号Cookie）\n2. 在锅巴配置中切换回通用模式`);
+            e.reply(`${this.identifyPrefix}识别：${name}（元宝模式）解析失败：${err.message}\n\n未配置自配 AI 接口，无法自动回退。可尝试：\n1. 检查元宝 Cookie 是否失效（#设置视频号Cookie）\n2. 在「R 插件配置 → 解析平台 → AI 链接总结」中切换回通用模式`);
             return true;
         }
     }
