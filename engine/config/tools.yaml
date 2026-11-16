@@ -1,0 +1,98 @@
+globalBlackList: [] # 全局黑名单解析
+
+globalImageLimit: 0 # 解析图片是否合并转发，默认合并
+
+defaultPath: './data/rcmp4/' # 保存视频的位置
+videoSizeLimit: 70 # 视频大小限制（单位MB），超过大小则转换成群文件上传
+proxyAddr: '127.0.0.1' # 魔法地址
+proxyPort: '7890' # 魔法端口
+identifyPrefix: '' # 识别前缀，比如你识别哔哩哔哩，那么就有：✅ 识别：哔哩哔哩
+forceOverseasServer: false # 是否强制使用海外服务器，设置为true时，Twitter、TikTok等平台将强制使用代理
+videoCodec: auto # 视频编码选择（影响B站和YouTube）：auto=自动选择最佳编码, av1=AV1编码(最小体积,PC QQ可能无法播放), hevc=HEVC/H.265编码, avc=AVC/H.264编码(最佳兼容)
+
+deeplApiUrls: 'http://www.gptspt.cn/translate,http://gptspt.top/translate,http://8.134.135.4:1188/translate,http://120.76.141.173:1188/translate,http://bit.x7ys.com:1188/translate,http://deeplxapi.x7ys.com:1188/translate'
+
+streamDuration: 10 # 视频最大时长（单位秒）
+streamCompatibility: false # 兼容模式，NCQQ不用开，其他ICQQ、LLO需要开启
+
+biliSessData: '' # 哔哩哔哩的SESSDATA
+biliIntroLenLimit: 50 # 哔哩哔哩简介长度限制，填 0 或者 -1 可以不做任何限制，显示完整简介
+biliDuration: 480 # 哔哩哔哩限制的最大视频时长（默认8分钟），单位：秒
+biliDisplayCover: true # 是否显示哔哩哔哩的封面
+biliDisplayInfo: true # 是否显示哔哩哔哩的视频信息
+biliDisplayIntro: true # 是否显示哔哩哔哩的简介
+biliDisplayOnline: true # 是否显示哔哩哔哩的在线人数
+biliDisplaySummary: false # 是否显示哔哩哔哩的总结
+biliUseBBDown: false # 是否使用BBDown，默认不开启，开启后使用强劲的BBDown下载最高画质
+biliCDN: 0 # 哔哩哔哩 CDN，默认为0表示不使用（仅BBDown生效）
+biliDefaultCDN: 0 # 默认下载方式的CDN选择：0=自动选择, 1=强制使用API返回的CDN（不切换）, 2=强制切换到镜像站
+biliDownloadMethod: 0 # 哔哩哔哩的下载方式：0默认使用原生稳定的下载方式，如果你在乎内存可以使用轻量的wget和axel下载方式，如果在乎性能可以使用Aria2下载
+biliResolution: 5 # 哔哩哔哩的下载画质，默认480p（因为不用登录），参考 {BILI_RESOLUTION_LIST}
+biliBangumiDirect: false # 是否开启番剧直接解析，开启后使用正常视频解析流程下载番剧
+biliBangumiResolution: 5 # 番剧独立画质设置，默认480p，参考 {BILI_RESOLUTION_LIST}
+biliBangumiDuration: 1800 # 番剧限制的最大时长（默认30分钟），单位：秒，超过将不解析
+biliSmartResolution: false # 智能分辨率：在尽可能清晰的情况下，不超过限制大小不上传群文件
+biliFileSizeLimit: 100 # 文件大小限制（MB），配合智能分辨率使用，默认100MB
+biliMinResolution: 10 # 智能分辨率最低画质，默认360P（value=10），降到此画质还超限则不解析
+biliComments: false # 是否开启哔哩哔哩评论图片渲染，默认关闭
+biliCommentCount: 5 # 哔哩哔哩评论展示数量，默认5条，数量越多性能越差，超过10会按每10条生成一张截图
+biliCommentChunkSize: 10 # 哔哩哔哩评论单张截图展示数量，默认10条；超过这个数量会拆成多张截图发送
+
+useLocalNeteaseAPI: false # 是否使用网易云解析自建API
+useNeteaseSongRequest: false # 是否开启点歌功能（#点歌/#听/#播放）
+songRequestPlatform: netease # 点歌平台：netease-网易云（默认），kugou-酷狗（需配置 kugouApiServer），qq-QQ音乐（需配置 qqMusicCookie，本地直连不依赖服务器）；仅影响 #点歌/#听/#播放，云盘仍走网易云
+isSendVocal: true # 是否开启发送群语音
+songRequestMaxList: 10 # 点歌请求最大列表数
+neteaseCookie: '' # 网易云ck
+neteaseCloudCookie: '' # 网易云云盘ck
+neteaseCloudAPIServer: '' # 网易云自建服务器地址
+neteaseCloudAudioQuality: exhigh # 网易云解析最高音质 默认exhigh(极高) 分类：standard => 标准,higher => 较高, exhigh=>极高, lossless=>无损, hires=>Hi-Res, jyeffect => 高清环绕声, sky => 沉浸环绕声, dolby => 杜比全景声, jymaster => 超清母带
+neteaseUserId: '' # 网易云用户ID 不要手动更改！！！！除非你非常清楚你在做什么
+neteaseCloudUserId:  '' # 网易云云盘用户ID 不要手动更改！！！！除非你非常清楚你在做什么
+
+youtubeGraphicsOptions: 720 # YouTobe的下载画质，0为原画，1080，720，480，自定义画面高度（默认为720）
+youtubeClipTime: 0 # YouTobe限制的最大视频时长（默认不开启），单位：秒 最好不要超过5分钟，否则截取效率非常低
+youtubeDuration: 480 # YouTobe限制的最大视频时长（默认8分钟），单位：秒 最好不要超过30分钟，否则截取效率非常低
+youtubeCookiePath: '' # YouTobe的Cookie.txt所在的路径
+
+douyinCookie: '' # douyin's cookie, 格式：odin_tt=xxx;passport_fe_beating_status=xxx;sid_guard=xxx;uid_tt=xxx;uid_tt_ss=xxx;sid_tt=xxx;sessionid=xxx;sessionid_ss=xxx;sid_ucp_v1=xxx;ssid_ucp_v1=xxx;passport_assist_user=xxx;ttwid=xxx;
+douyinDuration: 480 # 抖音的最大视频时长（默认8分钟），单位：秒
+douyinCompression: false # true-压缩，false-不压缩；是否开启视频压缩（开启后分辨率降为 720p，关闭则为 1080p）
+douyinEnableSsrBackup: false # 是否开启抖音 SSR 免 Cookie 兜底；默认关闭，仅用于普通视频在无 Cookie 或主接口失败时兜底
+douyinDisplayCover: true # true-显示封面，false-不显示封面
+douyinComments: false # true-开启评论，false-关闭评论
+douyinCommentCount: 5 # 抖音评论展示数量，默认5条，推荐保持5；数量越多性能越差，超过10会按每10条生成一张截图
+douyinCommentChunkSize: 10 # 抖音评论单张截图展示数量，默认10条；超过这个数量会拆成多张截图发送
+douyinArticleForwardThreshold: 0 # 抖音长图文合并转发字数阈值，正文长度大于此值时使用合并转发，0表示始终使用合并转发（默认0、最多3000）
+douyinMusic: true # true-开启背景音乐，false-关闭背景音乐
+douyinBGMSendType: voice # 发送抖音背景音乐的方式：voice-语音，card-音乐卡片
+
+imageBatchThreshold: 50 # 全局图片分批阈值，超过此数量的图片将分批发送（默认50张），设置为0表示不限制
+msgElementLimit: 50 # 全局单条转发消息最大元素数（图+文混合），超过则分成多个转发消息发送（默认50）
+
+xiaohongshuCookie: '' # 2024-8-2后反馈必须使用ck，不然无法解析
+kugouApiServer: '' # 酷狗开源API服务地址，参考 KuGouMusicApi 默认端口
+kugouAudioQuality: viper_clear # 酷狗解析优先音质：viper_clear=Hi-Res, flac=无损FLAC, 320=高品320K, 128=普通128K
+kugouCookie: '' # 酷狗开源API搜索时使用的cookie，文档示例：token=xxx;userid=xxx;dfid=xxx
+qqMusicCookie: '' # QQ音乐Cookie，浏览器登录 https://y.qq.com 后 F12→Network→任意请求→Request Headers→Cookie 复制；本地直连 musics.fcg 搜索/取流用，不依赖服务器
+qqMusicAudioQuality: auto # QQ音乐解析优先音质：auto=自动（默认，低码率OGG→128K→320K→M4A→试听），standard=标准OGG，128k=128K，320k=320K，m4a=M4A，trial=仅试听；目标歌曲不支持时自动降级
+
+weiboCookie: '' # 微博Cookie，格式：_T_WM=xxx; WEIBOCN_FROM=xxx; MLOGIN=xxx; XSRF-TOKEN=xxx; M_WEIBOCN_PARAMS=xxx
+weiboComments: true # 是否显示微博评论，默认开启
+
+weixinChannelYuanbaoCookie: '' # 视频号解析所需腾讯元宝Cookie，浏览器登录 https://yuanbao.tencent.com 后 F12→Network→任意请求→Request Headers→Cookie 复制；也可私聊机器人发送 #设置视频号Cookie 进行设置，参考：https://github.com/ltaoo/wx_channels_download
+
+linkSummaryResolveMode: 'general' # 链接总结模式：general-通用模式（浏览器抓取正文/页面内容 + 自配AI总结，默认），yuanbao-元宝模式（直接发给腾讯元宝抓取总结，与视频号共用元宝Cookie，规避部分风控，但元宝对话接口有IP风控需部署服务器IP与元宝登录IP一致）
+linkSummaryYuanbaoModel: 'hunyuan_gpt_175B_0404' # 元宝总结模型（仅元宝模式生效）：hunyuan_gpt_175B_0404-混元175B（默认），deep_seek_v3-DeepSeek V3
+
+xiaoheiheCookie: '' # 小黑盒Cookie，格式：x_xhh_tokenid=xxx
+
+queueConcurrency: 1 # 【目前只涉及哔哩哔哩的下载】根据服务器性能设置可以并发下载的个数，如果你的服务器比较强劲，就选择4~12，较弱就一个一个下载，选择1
+
+videoDownloadConcurrency: 1 # 下载视频是否使用多线程，如果不使用默认是1，如果使用根据服务器进行选择，如果不确定是否可以用4即可，高性能服务器随意4~12都可以，看CPU的实力
+
+autoclearTrashtime: '0 0 8 * * ?' #每天早上8点自动清理视频缓存，cron可自定义时间
+
+aiBaseURL: '' # 用于识图的接口，kimi默认接口为：https://api.moonshot.cn，其他服务商自己填写
+aiApiKey: '' # 用于识图的api key，kimi接口申请：https://platform.moonshot.cn/console/api-keys
+aiModel: 'moonshot-v1-8k' # 模型，使用kimi不用填写，其他要填写

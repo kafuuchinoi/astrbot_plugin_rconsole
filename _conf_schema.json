@@ -1,0 +1,431 @@
+{
+  "privateResolve": {
+    "description": "允许私聊自动解析分享链接",
+    "type": "bool",
+    "default": false
+  },
+  "xCookie": {
+    "description": "X（Twitter）Cookie",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "nodeExecutable": {
+    "description": "Node.js 可执行文件路径（22+）",
+    "type": "string",
+    "default": "node"
+  },
+  "onebotMediaPath": {
+    "description": "OneBot 端对应的插件数据目录绝对路径（同路径时留空）",
+    "type": "string",
+    "default": ""
+  },
+  "globalBlackList": {
+    "description": "全局黑名单解析",
+    "type": "list",
+    "default": [],
+    "hint": "逐项填平台名，例如 哔哩哔哩、抖音、AI总结。名称列表见 README。"
+  },
+  "globalImageLimit": {
+    "description": "解析图片是否合并转发，默认合并",
+    "type": "int",
+    "default": 0
+  },
+  "videoSizeLimit": {
+    "description": "视频大小限制（单位MB），超过大小则转换成群文件上传",
+    "type": "int",
+    "default": 70
+  },
+  "proxyAddr": {
+    "description": "魔法地址",
+    "type": "string",
+    "default": "127.0.0.1"
+  },
+  "proxyPort": {
+    "description": "魔法端口",
+    "type": "string",
+    "default": "7890"
+  },
+  "identifyPrefix": {
+    "description": "识别前缀，比如你识别哔哩哔哩，那么就有：✅ 识别：哔哩哔哩",
+    "type": "string",
+    "default": ""
+  },
+  "forceOverseasServer": {
+    "description": "是否强制使用海外服务器，设置为true时，Twitter、TikTok等平台将强制使用代理",
+    "type": "bool",
+    "default": false
+  },
+  "videoCodec": {
+    "description": "视频编码选择（影响B站和YouTube）：auto=自动选择最佳编码, av1=AV1编码(最小体积,PC QQ可能无法播放), hevc=HEVC/H.265编码, avc=AVC/H.264编码(最佳兼容)",
+    "type": "string",
+    "default": "auto"
+  },
+  "deeplApiUrls": {
+    "description": "deeplApiUrls",
+    "type": "string",
+    "default": "http://www.gptspt.cn/translate,http://gptspt.top/translate,http://8.134.135.4:1188/translate,http://120.76.141.173:1188/translate,http://bit.x7ys.com:1188/translate,http://deeplxapi.x7ys.com:1188/translate"
+  },
+  "streamDuration": {
+    "description": "视频最大时长（单位秒）",
+    "type": "int",
+    "default": 10
+  },
+  "streamCompatibility": {
+    "description": "兼容模式，NCQQ不用开，其他ICQQ、LLO需要开启",
+    "type": "bool",
+    "default": false
+  },
+  "biliSessData": {
+    "description": "哔哩哔哩的SESSDATA",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "biliIntroLenLimit": {
+    "description": "哔哩哔哩简介长度限制，填 0 或者 -1 可以不做任何限制，显示完整简介",
+    "type": "int",
+    "default": 50
+  },
+  "biliDuration": {
+    "description": "哔哩哔哩限制的最大视频时长（默认8分钟），单位：秒",
+    "type": "int",
+    "default": 480
+  },
+  "biliDisplayCover": {
+    "description": "是否显示哔哩哔哩的封面",
+    "type": "bool",
+    "default": true
+  },
+  "biliDisplayInfo": {
+    "description": "是否显示哔哩哔哩的视频信息",
+    "type": "bool",
+    "default": true
+  },
+  "biliDisplayIntro": {
+    "description": "是否显示哔哩哔哩的简介",
+    "type": "bool",
+    "default": true
+  },
+  "biliDisplayOnline": {
+    "description": "是否显示哔哩哔哩的在线人数",
+    "type": "bool",
+    "default": true
+  },
+  "biliDisplaySummary": {
+    "description": "是否显示哔哩哔哩的总结",
+    "type": "bool",
+    "default": false
+  },
+  "biliUseBBDown": {
+    "description": "是否使用BBDown，默认不开启，开启后使用强劲的BBDown下载最高画质",
+    "type": "bool",
+    "default": false
+  },
+  "biliCDN": {
+    "description": "哔哩哔哩 CDN，默认为0表示不使用（仅BBDown生效）",
+    "type": "int",
+    "default": 0
+  },
+  "biliDefaultCDN": {
+    "description": "默认下载方式的CDN选择：0=自动选择, 1=强制使用API返回的CDN（不切换）, 2=强制切换到镜像站",
+    "type": "int",
+    "default": 0
+  },
+  "biliDownloadMethod": {
+    "description": "哔哩哔哩的下载方式：0默认使用原生稳定的下载方式，如果你在乎内存可以使用轻量的wget和axel下载方式，如果在乎性能可以使用Aria2下载",
+    "type": "int",
+    "default": 0
+  },
+  "biliResolution": {
+    "description": "哔哩哔哩的下载画质，默认480p（因为不用登录），参考 {BILI_RESOLUTION_LIST}",
+    "type": "int",
+    "default": 5
+  },
+  "biliBangumiDirect": {
+    "description": "是否开启番剧直接解析，开启后使用正常视频解析流程下载番剧",
+    "type": "bool",
+    "default": false
+  },
+  "biliBangumiResolution": {
+    "description": "番剧独立画质设置，默认480p，参考 {BILI_RESOLUTION_LIST}",
+    "type": "int",
+    "default": 5
+  },
+  "biliBangumiDuration": {
+    "description": "番剧限制的最大时长（默认30分钟），单位：秒，超过将不解析",
+    "type": "int",
+    "default": 1800
+  },
+  "biliSmartResolution": {
+    "description": "智能分辨率：在尽可能清晰的情况下，不超过限制大小不上传群文件",
+    "type": "bool",
+    "default": false
+  },
+  "biliFileSizeLimit": {
+    "description": "文件大小限制（MB），配合智能分辨率使用，默认100MB",
+    "type": "int",
+    "default": 100
+  },
+  "biliMinResolution": {
+    "description": "智能分辨率最低画质，默认360P（value=10），降到此画质还超限则不解析",
+    "type": "int",
+    "default": 10
+  },
+  "biliComments": {
+    "description": "是否开启哔哩哔哩评论图片渲染，默认关闭",
+    "type": "bool",
+    "default": false
+  },
+  "biliCommentCount": {
+    "description": "哔哩哔哩评论展示数量，默认5条，数量越多性能越差，超过10会按每10条生成一张截图",
+    "type": "int",
+    "default": 5
+  },
+  "biliCommentChunkSize": {
+    "description": "哔哩哔哩评论单张截图展示数量，默认10条；超过这个数量会拆成多张截图发送",
+    "type": "int",
+    "default": 10
+  },
+  "useLocalNeteaseAPI": {
+    "description": "是否使用网易云解析自建API",
+    "type": "bool",
+    "default": false
+  },
+  "useNeteaseSongRequest": {
+    "description": "是否开启点歌功能（#点歌/#听/#播放）",
+    "type": "bool",
+    "default": false
+  },
+  "songRequestPlatform": {
+    "description": "点歌平台：netease-网易云（默认），kugou-酷狗（需配置 kugouApiServer），qq-QQ音乐（需配置 qqMusicCookie，本地直连不依赖服务器）；仅影响 #点歌/#听/#播放，云盘仍走网易云",
+    "type": "string",
+    "default": "netease"
+  },
+  "isSendVocal": {
+    "description": "是否开启发送群语音",
+    "type": "bool",
+    "default": true
+  },
+  "songRequestMaxList": {
+    "description": "点歌请求最大列表数",
+    "type": "int",
+    "default": 10
+  },
+  "neteaseCookie": {
+    "description": "网易云ck",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "neteaseCloudCookie": {
+    "description": "网易云云盘ck",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "neteaseCloudAPIServer": {
+    "description": "网易云自建服务器地址",
+    "type": "string",
+    "default": ""
+  },
+  "neteaseCloudAudioQuality": {
+    "description": "网易云解析最高音质 默认exhigh(极高) 分类：standard => 标准,higher => 较高, exhigh=>极高, lossless=>无损, hires=>Hi-Res, jyeffect => 高清环绕声, sky => 沉浸环绕声, dolby => 杜比全景声, jymaster => 超清母带",
+    "type": "string",
+    "default": "exhigh"
+  },
+  "neteaseUserId": {
+    "description": "网易云用户ID 不要手动更改！！！！除非你非常清楚你在做什么",
+    "type": "string",
+    "default": ""
+  },
+  "neteaseCloudUserId": {
+    "description": "网易云云盘用户ID 不要手动更改！！！！除非你非常清楚你在做什么",
+    "type": "string",
+    "default": ""
+  },
+  "youtubeGraphicsOptions": {
+    "description": "YouTobe的下载画质，0为原画，1080，720，480，自定义画面高度（默认为720）",
+    "type": "int",
+    "default": 720
+  },
+  "youtubeClipTime": {
+    "description": "YouTobe限制的最大视频时长（默认不开启），单位：秒 最好不要超过5分钟，否则截取效率非常低",
+    "type": "int",
+    "default": 0
+  },
+  "youtubeDuration": {
+    "description": "YouTobe限制的最大视频时长（默认8分钟），单位：秒 最好不要超过30分钟，否则截取效率非常低",
+    "type": "int",
+    "default": 480
+  },
+  "youtubeCookiePath": {
+    "description": "YouTobe的Cookie.txt所在的路径",
+    "type": "string",
+    "default": ""
+  },
+  "douyinCookie": {
+    "description": "douyin's cookie, 格式：odin_tt=xxx;passport_fe_beating_status=xxx;sid_guard=xxx;uid_tt=xxx;uid_tt_ss=xxx;sid_tt=xxx;sessionid=xxx;sessionid_ss=xxx;sid_ucp_v1=xxx;ssid_ucp_v1=xxx;passport_assist_user=xxx;ttwid=xxx;",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "douyinDuration": {
+    "description": "抖音的最大视频时长（默认8分钟），单位：秒",
+    "type": "int",
+    "default": 480
+  },
+  "douyinCompression": {
+    "description": "true-压缩，false-不压缩；是否开启视频压缩（开启后分辨率降为 720p，关闭则为 1080p）",
+    "type": "bool",
+    "default": false
+  },
+  "douyinEnableSsrBackup": {
+    "description": "是否开启抖音 SSR 免 Cookie 兜底；默认关闭，仅用于普通视频在无 Cookie 或主接口失败时兜底",
+    "type": "bool",
+    "default": false
+  },
+  "douyinDisplayCover": {
+    "description": "true-显示封面，false-不显示封面",
+    "type": "bool",
+    "default": true
+  },
+  "douyinComments": {
+    "description": "true-开启评论，false-关闭评论",
+    "type": "bool",
+    "default": false
+  },
+  "douyinCommentCount": {
+    "description": "抖音评论展示数量，默认5条，推荐保持5；数量越多性能越差，超过10会按每10条生成一张截图",
+    "type": "int",
+    "default": 5
+  },
+  "douyinCommentChunkSize": {
+    "description": "抖音评论单张截图展示数量，默认10条；超过这个数量会拆成多张截图发送",
+    "type": "int",
+    "default": 10
+  },
+  "douyinArticleForwardThreshold": {
+    "description": "抖音长图文合并转发字数阈值，正文长度大于此值时使用合并转发，0表示始终使用合并转发（默认0、最多3000）",
+    "type": "int",
+    "default": 0
+  },
+  "douyinMusic": {
+    "description": "true-开启背景音乐，false-关闭背景音乐",
+    "type": "bool",
+    "default": true
+  },
+  "douyinBGMSendType": {
+    "description": "发送抖音背景音乐的方式：voice-语音，card-音乐卡片",
+    "type": "string",
+    "default": "voice"
+  },
+  "imageBatchThreshold": {
+    "description": "全局图片分批阈值，超过此数量的图片将分批发送（默认50张），设置为0表示不限制",
+    "type": "int",
+    "default": 50
+  },
+  "msgElementLimit": {
+    "description": "全局单条转发消息最大元素数（图+文混合），超过则分成多个转发消息发送（默认50）",
+    "type": "int",
+    "default": 50
+  },
+  "xiaohongshuCookie": {
+    "description": "2024-8-2后反馈必须使用ck，不然无法解析",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "kugouApiServer": {
+    "description": "酷狗开源API服务地址，参考 KuGouMusicApi 默认端口",
+    "type": "string",
+    "default": ""
+  },
+  "kugouAudioQuality": {
+    "description": "酷狗解析优先音质：viper_clear=Hi-Res, flac=无损FLAC, 320=高品320K, 128=普通128K",
+    "type": "string",
+    "default": "viper_clear"
+  },
+  "kugouCookie": {
+    "description": "酷狗开源API搜索时使用的cookie，文档示例：token=xxx;userid=xxx;dfid=xxx",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "qqMusicCookie": {
+    "description": "QQ音乐Cookie，浏览器登录 https://y.qq.com 后 F12→Network→任意请求→Request Headers→Cookie 复制；本地直连 musics.fcg 搜索/取流用，不依赖服务器",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "qqMusicAudioQuality": {
+    "description": "QQ音乐解析优先音质：auto=自动（默认，低码率OGG→128K→320K→M4A→试听），standard=标准OGG，128k=128K，320k=320K，m4a=M4A，trial=仅试听；目标歌曲不支持时自动降级",
+    "type": "string",
+    "default": "auto"
+  },
+  "weiboCookie": {
+    "description": "微博Cookie，格式：_T_WM=xxx; WEIBOCN_FROM=xxx; MLOGIN=xxx; XSRF-TOKEN=xxx; M_WEIBOCN_PARAMS=xxx",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "weiboComments": {
+    "description": "是否显示微博评论，默认开启",
+    "type": "bool",
+    "default": true
+  },
+  "weixinChannelYuanbaoCookie": {
+    "description": "视频号解析所需腾讯元宝Cookie，浏览器登录 https://yuanbao.tencent.com 后 F12→Network→任意请求→Request Headers→Cookie 复制；也可私聊机器人发送 #设置视频号Cookie 进行设置，参考：https://github.com/ltaoo/wx_channels_download",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "linkSummaryResolveMode": {
+    "description": "链接总结模式：general-通用模式（浏览器抓取正文/页面内容 + 自配AI总结，默认），yuanbao-元宝模式（直接发给腾讯元宝抓取总结，与视频号共用元宝Cookie，规避部分风控，但元宝对话接口有IP风控需部署服务器IP与元宝登录IP一致）",
+    "type": "string",
+    "default": "general"
+  },
+  "linkSummaryYuanbaoModel": {
+    "description": "元宝总结模型（仅元宝模式生效）：hunyuan_gpt_175B_0404-混元175B（默认），deep_seek_v3-DeepSeek V3",
+    "type": "string",
+    "default": "hunyuan_gpt_175B_0404"
+  },
+  "xiaoheiheCookie": {
+    "description": "小黑盒Cookie，格式：x_xhh_tokenid=xxx",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "queueConcurrency": {
+    "description": "【目前只涉及哔哩哔哩的下载】根据服务器性能设置可以并发下载的个数，如果你的服务器比较强劲，就选择4~12，较弱就一个一个下载，选择1",
+    "type": "int",
+    "default": 1
+  },
+  "videoDownloadConcurrency": {
+    "description": "下载视频是否使用多线程，如果不使用默认是1，如果使用根据服务器进行选择，如果不确定是否可以用4即可，高性能服务器随意4~12都可以，看CPU的实力",
+    "type": "int",
+    "default": 1
+  },
+  "autoclearTrashtime": {
+    "description": "每天早上8点自动清理视频缓存，cron可自定义时间",
+    "type": "string",
+    "default": "0 0 8 * * ?",
+    "hint": "六段 Cron 表达式，使用 AstrBot 进程所在时区。留空则关闭。"
+  },
+  "aiBaseURL": {
+    "description": "用于识图的接口，kimi默认接口为：https://api.moonshot.cn，其他服务商自己填写",
+    "type": "string",
+    "default": ""
+  },
+  "aiApiKey": {
+    "description": "用于识图的api key，kimi接口申请：https://platform.moonshot.cn/console/api-keys",
+    "type": "string",
+    "default": "",
+    "obvious_hint": true
+  },
+  "aiModel": {
+    "description": "模型，使用kimi不用填写，其他要填写",
+    "type": "string",
+    "default": "moonshot-v1-8k"
+  }
+}
