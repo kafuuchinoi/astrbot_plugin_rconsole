@@ -331,7 +331,8 @@
     "default": 50
   },
   "xiaohongshuCookie": {
-    "description": "2024-8-2后反馈必须使用ck，不然无法解析",
+    "description": "小红书 Cookie",
+    "hint": "用于解析小红书分享链接，请填写登录小红书后的 Cookie。",
     "type": "string",
     "default": "",
     "obvious_hint": true

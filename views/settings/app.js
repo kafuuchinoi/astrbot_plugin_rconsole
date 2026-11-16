@@ -219,15 +219,26 @@ function fieldTitle(field) {
   return brief.length >= 4 ? brief : field.label;
 }
 
+function searchRank(field, query) {
+  const name = fieldTitle(field).toLowerCase();
+  if (name.startsWith(query)) return 0;
+  if (name.includes(query)) return 1;
+  if ([field.key, field.label, field.hint].some(text => text?.toLowerCase().includes(query))) return 2;
+  return -1;
+}
+
 function render() {
   const query = search.value.trim().toLowerCase();
   for (const [index, button] of [...nav.children].entries()) {
     button.setAttribute("aria-current", String(!query && groups[index] === activeGroup));
   }
   title.textContent = query ? "搜索结果" : activeGroup.name;
-  const visible = fields.filter(field => query
-    ? [field.key, field.label, labels[field.key], field.hint].some(text => text?.toLowerCase().includes(query))
-    : groups.find(group => group.match.test(field.key)) === activeGroup);
+  const visible = query
+    ? fields.map(field => ({ field, rank: searchRank(field, query) }))
+        .filter(({ rank }) => rank >= 0)
+        .sort((a, b) => a.rank - b.rank)
+        .map(({ field }) => field)
+    : fields.filter(field => groups.find(group => group.match.test(field.key)) === activeGroup);
   if (visible.length === 0) {
     const empty = document.createElement("p");
     empty.className = "field";
