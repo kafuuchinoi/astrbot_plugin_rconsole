@@ -252,8 +252,14 @@ export class songRequest extends plugin {
 
                 const data = await new PickSongList(e).getData(list, platformId);
                 // saveId/tplFile 已按平台切换（酷狗用 pick-song-kugou）
-                let img = await puppeteer.screenshot(data.saveId || "pick-song", data);
-                e.reply(img);
+                try {
+                    let img = await puppeteer.screenshot(data.saveId || "pick-song", data);
+                    e.reply(img);
+                } catch (err) {
+                    logger.warn(`[R插件][点歌] 选歌单渲染失败，降级文本发送: ${err.message}`);
+                    const lines = list.map((item, idx) => `${idx + 1}. ${item.songName} - ${item.singerName} (${item.duration || ""})`);
+                    e.reply(["点歌列表（发送 #听+序号 播放）：", ...lines].join("\n"));
+                }
             } catch (error) {
                 logger.error(`[R插件][点歌][${platformId}] 搜索失败`, error);
                 e.reply(`点歌失败：${error.message || '未知错误'}`);
@@ -475,7 +481,11 @@ export class songRequest extends plugin {
             const path = await downloadAudio(playResult.url, this.getCurDownloadPath(e), title, 'follow', musicExt);
             if (!cardSentSuccessfully) {
                 try {
-                    await this.uploadGroupFile(e, path);
+                    try {
+                        await this.uploadGroupFile(e, path);
+                    } catch (uploadErr) {
+                        logger.warn(`[R插件][播放] 上传群文件失败: ${uploadErr.message}`);
+                    }
                     if (musicExt !== 'mp4' && this.isSendVocal) {
                         await e.reply(segment.record(path));
                     }
@@ -933,8 +943,12 @@ export class songRequest extends plugin {
                     audioInfo += '\n(杜比下载文件为MP4，编码格式为AC-4，需要设备支持才可播放)';
                 }
                 const data = await new NeteaseMusicInfo(e).getData(musicInfo)
-                let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-                e.reply(img);
+                try {
+                    let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+                    e.reply(img);
+                } catch (err) {
+                    logger.warn(`[R插件][点歌] 信息卡截图失败: ${err.message}`);
+                }
             }
             // 动态判断后缀名
             const musicExt = resp.data.data?.[0]?.type || "mp3";
@@ -974,7 +988,11 @@ export class songRequest extends plugin {
                     if (!cardSentSuccessfully) {
                         try {
                             // 发送群文件
-                            await this.uploadGroupFile(e, path);
+                            try {
+                                await this.uploadGroupFile(e, path);
+                            } catch (uploadErr) {
+                                logger.warn(`[R插件][点歌] 上传群文件失败: ${uploadErr.message}`);
+                            }
                             // 发送语音
                             if (musicExt != 'mp4' && this.isSendVocal) {
                                 await e.reply(segment.record(path));
@@ -1004,8 +1022,12 @@ export class songRequest extends plugin {
         musicInfo.size = id
         musicInfo.musicType = musicInfo.musicType.slice(0, -1)
         const data = await new NeteaseMusicInfo(e).getData(musicInfo)
-        let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-        e.reply(img);
+        try {
+            let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+            e.reply(img);
+        } catch (err) {
+            logger.warn(`[R插件][点歌] 信息卡截图失败: ${err.message}`);
+        }
         return url;
     }
 

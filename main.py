@@ -582,8 +582,10 @@ class RConsolePlugin(Star):
 
     async def drain_stderr(self, stream: asyncio.StreamReader):
         try:
-            while await stream.readline():
-                pass
+            while line := await stream.readline():
+                text = line.decode("utf-8", errors="ignore").strip()
+                if text and ("[R插件]" in text or "Error" in text or "失败" in text or "报错" in text):
+                    logger.warning("%s", text[:300])
         except Exception:
             pass
 

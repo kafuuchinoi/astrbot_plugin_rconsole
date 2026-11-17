@@ -183,7 +183,8 @@ async function dispatch(input) {
         }
     } catch (error) {
         // 避免输出第三方 HTTP 请求中可能包含的登录凭据。
-        console.warn("[R插件] 功能执行失败", error.name, error.code ?? "");
+        const brief = String(error?.message || "").split("\n")[0].replace(/\?[^\s)]+/g, "").slice(0, 160);
+        console.warn("[R插件] 功能执行失败", error?.name || "Error", error?.code ?? "", brief);
         failed = true;
     } finally {
         await finish();

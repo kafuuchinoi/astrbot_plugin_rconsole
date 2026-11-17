@@ -3283,8 +3283,12 @@ export class tools extends plugin {
                         expireDate: expireDate.toLocaleString(),
                         cookieName: cookieName,
                     });
-                    let img = await puppeteer.screenshot("netease", neteaseData);
-                    e.reply(img, true);
+                    try {
+                        let img = await puppeteer.screenshot("netease", neteaseData);
+                        e.reply(img, true);
+                    } catch {
+                        e.reply(`${cookieName}已登录：${nickname}（${vipLevelData[0]}，有效期至 ${expireDate.toLocaleString()}）`, true);
+                    }
                     return true;
                 }
                 return false;
@@ -3298,16 +3302,21 @@ export class tools extends plugin {
             }
 
             // 如果都已过期，发送 VIP 已过期信息
+            const fallbackVipLabel = vipInfo.redplus.vipCode !== 0 ? `SVIP${vipInfo.redplus.vipLevel}(已过期)` : vipInfo.associator.vipCode !== 0 ? `VIP${vipInfo.associator.vipLevel}(已过期)` : '未开通';
             const neteaseData = await new NeteaseModel(e).getData({
                 avatarUrl: `${userInfo.avatarUrl}?param=170y170`,
                 nickname: userInfo.nickname,
-                vipLevel: vipInfo.redplus.vipCode !== 0 ? `SVIP${vipInfo.redplus.vipLevel}(已过期)` : vipInfo.associator.vipCode !== 0 ? `VIP${vipInfo.associator.vipLevel}(已过期)` : '未开通',
+                vipLevel: fallbackVipLabel,
                 musicQuality: 'standard(标准)',
                 expireDate: '未开通',
                 cookieName: cookieName,
             });
-            let img = await puppeteer.screenshot("netease", neteaseData);
-            e.reply(img, true);
+            try {
+                let img = await puppeteer.screenshot("netease", neteaseData);
+                e.reply(img, true);
+            } catch {
+                e.reply(`${cookieName}已登录：${userInfo.nickname}（VIP状态：${fallbackVipLabel}）`, true);
+            }
         } catch (error) {
             logger.error(`获取${cookieName}状态时出错:`, error);
             e.reply(`获取${cookieName}状态时出错，请稍后再试`);
@@ -3692,14 +3701,23 @@ export class tools extends plugin {
                 'musicType': typelist
             };
             const data = await new NeteaseMusicInfo(e).getData(musicInfo);
-            let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-            await e.reply(img);
+            try {
+                let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+                await e.reply(img);
+            } catch (err) {
+                logger.warn(`[R插件][netease] 播客卡片渲染失败，降级文本发送: ${err.message}`);
+                await e.reply([segment.image(coverUrl), `${this.identifyPrefix}识别：网易云播客，${title}`]);
+            }
             // 动态判断后缀名
             let musicExt = resp.data?.data?.[0]?.type || 'mp3';
             // 下载音乐
             await downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt).then(async path => {
                 // 发送群文件
-                await this.uploadGroupFile(e, path);
+                try {
+                    await this.uploadGroupFile(e, path);
+                } catch (uploadErr) {
+                    logger.warn(`[R插件][netease] 上传群文件失败: ${uploadErr.message}`);
+                }
                 // 发送语音
                 if (musicExt != 'mp4' && this.isSendVocal) {
                     await e.reply(segment.record(path));
@@ -3842,15 +3860,24 @@ export class tools extends plugin {
                     audioInfo += '\n(杜比下载文件为MP4，编码格式为AC-4，需要设备支持才可播放)';
                 }
                 const data = await new NeteaseMusicInfo(e).getData(musicInfo);
-                let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-                await e.reply(img);
+                try {
+                    let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+                    await e.reply(img);
+                } catch (err) {
+                    logger.warn(`[R插件][netease] 歌曲卡片渲染失败，降级文本发送: ${err.message}`);
+                    await e.reply([segment.image(coverUrl), `${this.identifyPrefix}识别：网易云音乐，${title}\n当前下载音质: ${audioInfo}\n预估大小: ${musicInfo.size}`]);
+                }
             }
             // 动态判断后缀名
             let musicExt = resp.data?.data?.[0]?.type || 'mp3';
             // 下载音乐
             await downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt).then(async path => {
                 // 发送群文件
-                await this.uploadGroupFile(e, path);
+                try {
+                    await this.uploadGroupFile(e, path);
+                } catch (uploadErr) {
+                    logger.warn(`[R插件][netease] 上传群文件失败: ${uploadErr.message}`);
+                }
                 // 发送语音
                 if (musicExt != 'mp4' && this.isSendVocal) {
                     await e.reply(segment.record(path));
@@ -3890,8 +3917,16 @@ export class tools extends plugin {
             musicInfo.size = id || musicInfo.size || "标准音质";
             musicInfo.musicType = Array.isArray(musicInfo.musicType) ? musicInfo.musicType.slice(0, -1) : [];
             const data = await new NeteaseMusicInfo(e).getData(musicInfo);
-            let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-            await e.reply(img);
+            try {
+                let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+                await e.reply(img);
+            } catch (err) {
+                logger.warn(`[R插件][musicTempApi] 卡片渲染失败，降级文本发送: ${err.message}`);
+                await e.reply([
+                    ...(musicInfo.cover ? [segment.image(musicInfo.cover)] : []),
+                    `${this.identifyPrefix}识别：${musicType}，${title}`,
+                ]);
+            }
         } else {
             musicInfo = {
                 'cover': cover,
@@ -3901,8 +3936,16 @@ export class tools extends plugin {
                 'musicType': ""
             };
             const data = await new NeteaseMusicInfo(e).getData(musicInfo);
-            let img = await puppeteer.screenshot("neteaseMusicInfo", data);
-            await e.reply(img);
+            try {
+                let img = await puppeteer.screenshot("neteaseMusicInfo", data);
+                await e.reply(img);
+            } catch (err) {
+                logger.warn(`[R插件][musicTempApi] 卡片渲染失败，降级文本发送: ${err.message}`);
+                await e.reply([
+                    ...(cover ? [segment.image(cover)] : []),
+                    `${this.identifyPrefix}识别：${musicType}，${title}`,
+                ]);
+            }
         }
         // await e.reply([segment.image(cover), `${this.identifyPrefix}识别：${musicType}，${messageTitle}`]);
         return url;
@@ -4964,8 +5007,16 @@ export class tools extends plugin {
                 size: qualityLabel,
                 musicType: ["QQ音乐"]
             });
-            const img = await puppeteer.screenshot("neteaseMusicInfo", cardData);
-            await e.reply(img);
+            try {
+                const img = await puppeteer.screenshot("neteaseMusicInfo", cardData);
+                await e.reply(img);
+            } catch (err) {
+                logger.warn(`[R插件][qqMusic] 卡片渲染失败，降级文本发送: ${err.message}`);
+                await e.reply([
+                    ...(cover ? [segment.image(cover)] : []),
+                    `${this.identifyPrefix}识别：QQ音乐，${singerName}-${songName}`,
+                ]);
+            }
 
             // 下载音乐
             await downloadAudio(r.url, this.getCurDownloadPath(e), musicInfo, 'follow', extName).then(async path => {
@@ -4974,7 +5025,11 @@ export class tools extends plugin {
                     await e.reply(segment.record(path));
                 }
                 // 判断是不是icqq
-                await this.uploadGroupFile(e, path);
+                try {
+                    await this.uploadGroupFile(e, path);
+                } catch (uploadErr) {
+                    logger.warn(`[R插件][qqMusic] 上传群文件失败: ${uploadErr.message}`);
+                }
                 await checkAndRemoveFile(path);
             }).catch(err => {
                 logger.error(`下载音乐失败，错误信息为: ${err.message}`);
@@ -5045,14 +5100,26 @@ export class tools extends plugin {
             size: kugouResult.qualityLabel || kugouResult.size,
             musicType: ["酷狗音乐"]
         });
-        const img = await puppeteer.screenshot("neteaseMusicInfo", cardData);
-        await e.reply(img);
+        try {
+            const img = await puppeteer.screenshot("neteaseMusicInfo", cardData);
+            await e.reply(img);
+        } catch (err) {
+            logger.warn(`[R插件][kugouMusic] 卡片渲染失败，降级文本发送: ${err.message}`);
+            await e.reply([
+                ...(kugouResult.cover ? [segment.image(kugouResult.cover)] : []),
+                `${this.identifyPrefix}识别：酷狗音乐，${kugouResult.singerName}-${kugouResult.songName}`,
+            ]);
+        }
 
         await downloadAudio(kugouResult.url, this.getCurDownloadPath(e), musicInfo, 'follow', kugouResult.audioType).then(async path => {
             if (this.isSendVocal) {
                 await e.reply(segment.record(path));
             }
-            await this.uploadGroupFile(e, path);
+            try {
+                await this.uploadGroupFile(e, path);
+            } catch (uploadErr) {
+                logger.warn(`[R插件][kugouMusic] 上传群文件失败: ${uploadErr.message}`);
+            }
             await checkAndRemoveFile(path);
         }).catch(err => {
             logger.error(`下载音乐失败，错误信息为: ${err.message}`);
