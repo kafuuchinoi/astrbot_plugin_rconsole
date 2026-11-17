@@ -281,6 +281,18 @@ export function createNeteasePlatform(context = {}) {
             audioType = audio?.type || "mp3";
         } catch (error) {
             warnings.push(`获取音源失败: ${error.message}`);
+            try {
+                const fallbackData = await requestJson(`${apiServer}/song/url?id=${songId}&br=320000`, { cookie: requestCookie });
+                const audio = fallbackData?.data?.[0];
+                if (audio?.url) {
+                    url = audio.url;
+                    level = translateQuality(audio.level || "standard");
+                    size = bytesToMB(audio.size);
+                    audioType = audio.type || "mp3";
+                }
+            } catch {
+                // ignore fallback error
+            }
         }
 
         const tags = await fetchWikiTags(songId);
@@ -311,6 +323,10 @@ export function createNeteasePlatform(context = {}) {
                 }
             } catch (error) {
                 warnings.push(`临时音源失败: ${error.message}`);
+            }
+            if (!url && item.sourceType !== "cloud") {
+                url = `https://music.163.com/song/media/outer/url?id=${songId}.mp3`;
+                warnings.push("已使用网易云外链音源兜底");
             }
         }
 

@@ -12,6 +12,7 @@
   },
   "nodeExecutable": {
     "description": "Node.js 可执行文件路径（22+）",
+    "hint": "留空或默认 node 时将在启动时自动扫描系统中的 Node.js 22+ 并保存路径，也可在配置页点击自动扫描。",
     "type": "string",
     "default": "node"
   },

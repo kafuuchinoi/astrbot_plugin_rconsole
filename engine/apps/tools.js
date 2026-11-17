@@ -3333,11 +3333,21 @@ export class tools extends plugin {
                 }
 
                 if (res.data.code == '803') {
-                    const regex = /music_u=([^;]+)/i;
-                    const match = res.data.cookie.match(regex);
-                    if (match) {
+                    const rawCookie = String(res.data.cookie || "");
+                    const ignoredAttrs = new Set(["max-age", "expires", "path", "domain", "httponly", "secure", "samesite"]);
+                    const cookieMap = new Map();
+                    for (const part of rawCookie.split(";")) {
+                        const eqIdx = part.indexOf("=");
+                        if (eqIdx <= 0) continue;
+                        const k = part.slice(0, eqIdx).trim();
+                        const v = part.slice(eqIdx + 1).trim();
+                        if (!k || !v || ignoredAttrs.has(k.toLowerCase())) continue;
+                        cookieMap.set(k, v);
+                    }
+                    if (cookieMap.has("MUSIC_U") || /music_u=([^;]+)/i.test(rawCookie)) {
                         try {
-                            const ck = `${match[0]}; os=pc`;
+                            if (!cookieMap.has("os")) cookieMap.set("os", "pc");
+                            const ck = Array.from(cookieMap.entries()).map(([k, v]) => `${k}=${v}`).join("; ");
                             const fieldToUpdate = isCloud ? "neteaseCloudCookie" : "neteaseCookie";
                             await config.updateField("tools", fieldToUpdate, ck);
                             if (!isCloud) await this.neteaseStatus(e, ck);
@@ -3591,8 +3601,9 @@ export class tools extends plugin {
                 "User-Agent": COMMON_USER_AGENT,
                 "Cookie": this.neteaseCookie
             },
+            validateStatus: () => true,
         }).then(res => {
-            const userInfo = res.data.data.profile;
+            const userInfo = res.data?.data?.profile;
             if (userInfo) {
                 logger.info('[R插件][netease]ck活着，使用ck进行高音质下载');
                 return true;
@@ -3600,6 +3611,9 @@ export class tools extends plugin {
                 logger.info('[R插件][netease]ck失效，将启用临时接口下载');
                 return false;
             }
+        }).catch(() => {
+            logger.info('[R插件][netease]登录状态检查异常，将启用临时接口下载');
+            return false;
         });
         // mv截断
         if (/mv\?/.test(message)) {
@@ -3613,19 +3627,26 @@ export class tools extends plugin {
                     headers: {
                         "User-Agent": COMMON_USER_AGENT,
                         "Cookie": this.neteaseCookie
-                    }
+                    },
+                    validateStatus: () => true,
                 }),
                 axios.get(AUTO_NETEASE_MV_URL.replace("{}", id), {
                     headers: {
                         "User-Agent": COMMON_USER_AGENT,
                         "Cookie": this.neteaseCookie
-                    }
+                    },
+                    validateStatus: () => true,
                 })
             ]);
-            const { name: mvName, artistName: mvArtist, cover: mvCover } = mvDetailData.data?.data;
+            const { name: mvName, artistName: mvArtist, cover: mvCover } = mvDetailData.data?.data || {};
+            if (!mvName) {
+                e.reply("识别：网易云MV，解析失败（接口风控或无数据）");
+                return true;
+            }
             e.reply([segment.image(mvCover), `${this.identifyPrefix}识别：网易云MV，${mvName} - ${mvArtist}`]);
             // logger.info(mvUrlData.data)
-            const { url: mvUrl } = mvUrlData.data?.data;
+            const { url: mvUrl } = mvUrlData.data?.data || {};
+            if (!mvUrl) return true;
             await this.downloadVideo(mvUrl, false, null, this.videoDownloadConcurrency, 'netease_mv.mp4').then(async videoPath => {
                 await this.sendVideoToUpload(e, videoPath);
             });
@@ -3638,8 +3659,9 @@ export class tools extends plugin {
                 headers: {
                     "User-Agent": COMMON_USER_AGENT,
                     "Cookie": this.neteaseCookie
-                }
-            }).then(res => res.data.program);
+                },
+                validateStatus: () => true,
+            }).then(res => res.data?.program).catch(() => null);
             if (!programDetail) {
                 e.reply(`识别：网易云播客，解析失败！`);
                 logger.error("[R插件][网易云解析] 没有找到id，无法进行下一步！");
@@ -3654,24 +3676,26 @@ export class tools extends plugin {
                     "User-Agent": COMMON_USER_AGENT,
                     "Cookie": this.neteaseCookie
                 },
-            });
-            let url = resp.data.data?.[0]?.url || null;
+                validateStatus: () => true,
+            }).catch(() => ({ data: {} }));
+            let url = resp.data?.data?.[0]?.url || `https://music.163.com/song/media/outer/url?id=${songId}.mp3`;
             const title = `${dj.nickname} - ${name}`;
-            const AudioSize = (resp.data.data?.[0]?.size / (1024 * 1024)).toFixed(2);
+            const rawSize = Number(resp.data?.data?.[0]?.size);
+            const AudioSize = Number.isFinite(rawSize) && rawSize > 0 ? (rawSize / (1024 * 1024)).toFixed(2) : "未知";
             const typelist = [programDetail.category, programDetail.secondCategory, '播客'];
             // 获取歌曲信息
             let musicInfo = {
                 'cover': coverUrl,
                 'songName': name,
                 'singerName': dj.nickname,
-                'size': AudioSize + " MB",
+                'size': AudioSize + (AudioSize === "未知" ? "" : " MB"),
                 'musicType': typelist
             };
             const data = await new NeteaseMusicInfo(e).getData(musicInfo);
             let img = await puppeteer.screenshot("neteaseMusicInfo", data);
             await e.reply(img);
             // 动态判断后缀名
-            let musicExt = resp.data.data?.[0]?.type;
+            let musicExt = resp.data?.data?.[0]?.type || 'mp3';
             // 下载音乐
             await downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt).then(async path => {
                 // 发送群文件
@@ -3691,18 +3715,35 @@ export class tools extends plugin {
         // 国内解决方案，替换为国内API (其中，NETEASE_API_CN是国内基址)
         const AUTO_NETEASE_SONG_DOWNLOAD = autoSelectNeteaseApi + "/song/url/v1?id={}&level=" + this.neteaseCloudAudioQuality;
         const AUTO_NETEASE_SONG_DETAIL = autoSelectNeteaseApi + "/song/detail?ids={}";
-        // logger.info(AUTO_NETEASE_SONG_DOWNLOAD.replace("{}", id));
         const downloadUrl = AUTO_NETEASE_SONG_DOWNLOAD.replace("{}", id);
         const detailUrl = AUTO_NETEASE_SONG_DETAIL.replace("{}", id);
-        // 请求netease数据
-        await axios.get(downloadUrl, {
+        // 请求netease数据（容忍 400/-460 风控状态码，自动降级）
+        let resp = await axios.get(downloadUrl, {
             headers: {
                 "User-Agent": COMMON_USER_AGENT,
                 "Cookie": this.neteaseCookie
             },
-        }).then(async resp => {
-            // 国内解决方案，替换API后这里也需要修改
-
+            validateStatus: () => true,
+        }).catch(err => {
+            logger.warn(`[R插件][netease] /song/url/v1 请求异常: ${err.message}`);
+            return { data: {} };
+        });
+        if (!resp?.data?.data?.[0]?.url) {
+            if (resp?.data?.code === -460) {
+                logger.warn(`[R插件][netease] /song/url/v1 触发 -460 风控 (${resp.data.message || ""})，尝试备用音源接口...`);
+            }
+            const fallbackResp = await axios.get(`${autoSelectNeteaseApi}/song/url?id=${id}&br=320000`, {
+                headers: {
+                    "User-Agent": COMMON_USER_AGENT,
+                    "Cookie": this.neteaseCookie
+                },
+                validateStatus: () => true,
+            }).catch(() => null);
+            if (fallbackResp?.data?.data?.[0]?.url) {
+                resp = fallbackResp;
+            }
+        }
+        {
             // 英转中字典匹配
             const translationDict = {
                 'standard': '标准',
@@ -3716,76 +3757,84 @@ export class tools extends plugin {
                 'jymaster': '超清母带'
             };
 
-            // 英转中
             function translateToChinese(word) {
-                return translationDict[word] || word;  // 如果找不到对应翻译，返回原词
+                return translationDict[word] || word || '标准';
             }
 
-            // 字节转MB
             function bytesToMB(sizeInBytes) {
-                const sizeInMB = sizeInBytes / (1024 * 1024);  // 1 MB = 1024 * 1024 bytes
-                return sizeInMB.toFixed(2);  // 保留两位小数
+                const n = Number(sizeInBytes);
+                if (!Number.isFinite(n) || n <= 0) return "未知";
+                return (n / (1024 * 1024)).toFixed(2);
             }
 
-            let url = await resp.data.data?.[0]?.url || null;
-            const AudioLevel = translateToChinese(resp.data.data?.[0]?.level);
-            const AudioSize = bytesToMB(resp.data.data?.[0]?.size);
-            // 获取歌曲信息
-            let { songName, artistName } = await axios.get(detailUrl).then(res => {
-                const song = res.data.songs[0];
-                return {
-                    songName: cleanFilename(song?.name),
-                    artistName: cleanFilename(song?.ar?.[0].name)
-                };
-            });
+            let url = resp.data?.data?.[0]?.url || null;
+            const AudioLevel = translateToChinese(resp.data?.data?.[0]?.level);
+            const AudioSize = bytesToMB(resp.data?.data?.[0]?.size);
+            // 获取歌曲信息与封面（若自建 API 异常则回退网易云官方 web 接口）
+            let song = await axios.get(detailUrl, { validateStatus: () => true })
+                .then(res => res.data?.songs?.[0])
+                .catch(() => null);
+            if (!song) {
+                song = await axios.get(`https://music.163.com/api/song/detail/?id=${id}&ids=[${id}]`, {
+                    headers: { "User-Agent": COMMON_USER_AGENT, "Referer": "https://music.163.com/" },
+                    validateStatus: () => true,
+                }).then(res => res.data?.songs?.[0]).catch(() => null);
+            }
+            const songName = cleanFilename(song?.name || `歌曲_${id}`);
+            const artistName = cleanFilename((song?.ar?.[0]?.name || song?.artists?.[0]?.name) || "未知歌手");
+            const coverUrl = song?.al?.picUrl || song?.album?.picUrl || "https://p2.music.126.net/UeTuwE7pvjBpypWLudqukA==/3132508627578625.jpg";
             let title = artistName + '-' + songName;
-            // 获取歌曲封面
-            let coverUrl = await axios.get(detailUrl).then(res => {
-                const song = res.data.songs[0];
-                return song?.al?.picUrl;
-            });
             let typelist = [];
             // 歌曲百科API
             await axios.get(songWikiUrl, {
                 headers: {
                     "User-Agent": COMMON_USER_AGENT,
-                    // "Cookie": this.neteaseCookie
                 },
+                validateStatus: () => true,
             }).then(res => {
-                const wikiData = res.data.data.blocks[1].creatives;
-                try {
-                    typelist.push(wikiData[0].resources[0]?.uiElement?.mainTitle?.title || "");
-                    // 防止数据过深出错
-                    const recTags = wikiData[1];
-                    if (recTags?.resources[0]) {
-                        for (let i = 0; i < Math.min(3, recTags.resources.length); i++) {
-                            if (recTags.resources[i] && recTags.resources[i].uiElement && recTags.resources[i].uiElement.mainTitle.title) {
-                                typelist.push(recTags.resources[i].uiElement.mainTitle.title);
-                            }
+                const wikiData = res.data?.data?.blocks?.[1]?.creatives;
+                if (Array.isArray(wikiData) && wikiData.length > 0) {
+                    try {
+                        if (wikiData[0]?.resources?.[0]?.uiElement?.mainTitle?.title) {
+                            typelist.push(wikiData[0].resources[0].uiElement.mainTitle.title);
                         }
-                    } else {
-                        if (recTags.uiElement.textLinks[0].text) typelist.push(recTags.uiElement.textLinks[0].text);
+                        const recTags = wikiData[1];
+                        if (recTags?.resources?.[0]) {
+                            for (let i = 0; i < Math.min(3, recTags.resources.length); i++) {
+                                const t = recTags.resources[i]?.uiElement?.mainTitle?.title;
+                                if (t) typelist.push(t);
+                            }
+                        } else if (recTags?.uiElement?.textLinks?.[0]?.text) {
+                            typelist.push(recTags.uiElement.textLinks[0].text);
+                        }
+                        if (wikiData[2]?.uiElement?.mainTitle?.title == 'BPM') {
+                            if (wikiData[2]?.uiElement?.textLinks?.[0]?.text) {
+                                typelist.push('BPM ' + wikiData[2].uiElement.textLinks[0].text);
+                            }
+                        } else if (wikiData[2]?.uiElement?.textLinks?.[0]?.text) {
+                            typelist.push(wikiData[2].uiElement.textLinks[0].text);
+                        }
+                    } catch (error) {
+                        logger.error('获取标签报错：', error);
                     }
-                    if (wikiData[2].uiElement.mainTitle.title == 'BPM') {
-                        typelist.push('BPM ' + wikiData[2].uiElement.textLinks[0].text);
-                    } else {
-                        typelist.push(wikiData[2].uiElement.textLinks[0].text || '');
-                    }
-                } catch (error) {
-                    logger.error('获取标签报错：', error);
                 }
+                typelist.push(AudioLevel);
+            }).catch(() => {
                 typelist.push(AudioLevel);
             });
             let musicInfo = {
                 'cover': coverUrl,
                 'songName': songName,
                 'singerName': artistName,
-                'size': AudioSize + " MB",
+                'size': AudioSize === "未知" ? "标准音质" : (AudioSize + " MB"),
                 'musicType': typelist
             };
-            // 一般这个情况是VIP歌曲 (如果没有url或者是国内,公用接口暂时不可用，必须自建并且ck可用状态才能进行高质量解析)
+            // 一般这个情况是VIP歌曲或接口风控 -460
             if (!isCkExpired || url == null) {
                 url = await this.musicTempApi(e, title, "网易云音乐", musicInfo);
+                if (!url) {
+                    url = `https://music.163.com/song/media/outer/url?id=${id}.mp3`;
+                }
             } else {
                 // 拥有ck，并且有效，直接进行解析
                 let audioInfo = AudioLevel;
@@ -3795,10 +3844,9 @@ export class tools extends plugin {
                 const data = await new NeteaseMusicInfo(e).getData(musicInfo);
                 let img = await puppeteer.screenshot("neteaseMusicInfo", data);
                 await e.reply(img);
-                // e.reply([segment.image(coverUrl), `${this.identifyPrefix}识别：网易云音乐，${title}\n当前下载音质: ${audioInfo}\n预估大小: ${AudioSize}MB`]);
             }
             // 动态判断后缀名
-            let musicExt = resp.data.data?.[0]?.type;
+            let musicExt = resp.data?.data?.[0]?.type || 'mp3';
             // 下载音乐
             await downloadAudio(url, this.getCurDownloadPath(e), title, 'follow', musicExt).then(async path => {
                 // 发送群文件
@@ -3812,7 +3860,7 @@ export class tools extends plugin {
             }).catch(err => {
                 logger.error(`下载音乐失败，错误信息为: ${err}`);
             });
-        });
+        }
         return true;
     }
 
@@ -3825,12 +3873,13 @@ export class tools extends plugin {
             musicReqApi = QISHUI_MUSIC_TEMP_API;
         }
         // 临时接口，title经过变换后搜索到的音乐质量提升
-        const vipMusicData = await axios.get(musicReqApi.replace("{}", title.replace("-", " ")), {
+        const vipMusicData = await axios.get(musicReqApi.replace("{}", encodeURIComponent(title.replace("-", " "))), {
             headers: {
                 "User-Agent": COMMON_USER_AGENT,
             },
-        });
-        // const messageTitle = title + "\nR插件检测到当前为VIP音乐，正在转换...";
+            timeout: 15000,
+            validateStatus: () => true,
+        }).catch(() => ({ data: {} }));
         // ??后的内容是适配`QQ_MUSIC_TEMP_API`、最后是汽水
         const url = vipMusicData.data?.music_url ?? vipMusicData.data?.data?.music_url ?? vipMusicData.data?.music;
         const cover = vipMusicData.data?.cover ?? vipMusicData.data?.data?.cover ?? vipMusicData.data?.cover;
@@ -3838,8 +3887,8 @@ export class tools extends plugin {
         const singer = vipMusicData.data?.singer ?? vipMusicData.data?.data?.song_singer ?? vipMusicData.data?.singer;
         const id = vipMusicData.data?.id ?? vipMusicData.data?.data?.quality ?? vipMusicData.data?.pay;
         if (musicType === "网易云音乐") {
-            musicInfo.size = id;
-            musicInfo.musicType = musicInfo.musicType.slice(0, -1);
+            musicInfo.size = id || musicInfo.size || "标准音质";
+            musicInfo.musicType = Array.isArray(musicInfo.musicType) ? musicInfo.musicType.slice(0, -1) : [];
             const data = await new NeteaseMusicInfo(e).getData(musicInfo);
             let img = await puppeteer.screenshot("neteaseMusicInfo", data);
             await e.reply(img);

@@ -14,7 +14,7 @@
 
    Chromium 用于卡片、评论截图和元宝浏览器流程。Linux 若缺少浏览器系统库，可用 `npx playwright install --with-deps chromium`。纯文字帮助可在没有 Chromium 的情况下使用。
 3. 将 `ffmpeg` 和 `ffprobe` 放进服务进程的 PATH。按功能另外安装 `yt-dlp`（YouTube）、`tdl`（Telegram，需登录）、`freyr`（Apple Music / Spotify），以及选用的 BBDown、aria2c、wget 或 axel。
-4. 在 WebUI 的 R 插件详情页打开「R 插件配置」视图，按所用平台填写 Cookie、API 或代理。点击重载插件后，在 QQ 群发送 `#R帮助` 验证安装。
+4. 在 WebUI 的 R 插件详情页打开「R 插件配置」视图，按所用平台填写 Cookie、API 或代理。插件启动时会自动扫描系统中的 Node.js 22+（支持 PATH、nvm、fnm、Volta、宝塔、1Panel 等常见安装位置）并保存路径，也可在配置页点击「自动扫描」选择版本。点击重载插件后，在 QQ 群发送 `#R帮助` 验证安装。
 
 视频和群文件由 OneBot 端读取。若 AstrBot 和 NapCat 运行在不同容器，请把 AstrBot 的 `data/plugin_data/astrbot_plugin_rconsole` 挂载给 NapCat，并把插件配置中的 `onebotMediaPath` 填成 **NapCat 容器内该目录的路径**。两边绝对路径相同则可留空。
 

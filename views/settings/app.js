@@ -75,6 +75,8 @@ let platforms = [];
 let activeGroup = groups[0];
 let activePlatform = null;
 let saving = false;
+let scanningNode = false;
+let nodeCandidates = null;
 const drafts = new Map();
 
 function status(message = drafts.size ? `${drafts.size} 项更改未保存` : "所有修改均已保存", error = false) {
@@ -186,6 +188,92 @@ function renderField(field) {
     syncSecretStatus();
     wrapper.append(control, clear);
     controls.append(credentialStatus, wrapper);
+  } else if (field.key === "nodeExecutable") {
+    const wrapper = document.createElement("div");
+    const scanButton = document.createElement("button");
+    const nodeStatus = document.createElement("span");
+    const candidateSelect = document.createElement("select");
+    wrapper.className = "secret-input";
+    nodeStatus.className = "field-meta credential-status";
+    nodeStatus.setAttribute("aria-live", "polite");
+    scanButton.type = "button";
+    candidateSelect.setAttribute("aria-label", "已扫描到的 Node.js 列表");
+
+    function syncNodeStatus() {
+      scanButton.disabled = scanningNode || saving;
+      scanButton.textContent = scanningNode ? "正在扫描…" : "自动扫描";
+      if (!Array.isArray(nodeCandidates)) {
+        nodeStatus.hidden = true;
+        candidateSelect.hidden = true;
+        return;
+      }
+      nodeStatus.hidden = false;
+      const current = control.value.trim();
+      const matched = nodeCandidates.find(item => item.path === current);
+      if (matched) {
+        nodeStatus.textContent = matched.supported
+          ? `Node.js v${matched.version}（可用）`
+          : `Node.js v${matched.version}（版本过低，需 22+）`;
+      } else if (nodeCandidates.length === 0) {
+        nodeStatus.textContent = "未扫描到 Node.js";
+      } else {
+        const supportedCount = nodeCandidates.filter(item => item.supported).length;
+        nodeStatus.textContent = `已扫描到 ${nodeCandidates.length} 个环境（${supportedCount} 个 22+）`;
+      }
+      candidateSelect.replaceChildren();
+      if (nodeCandidates.length === 0) {
+        candidateSelect.hidden = true;
+        return;
+      }
+      if (!matched) {
+        candidateSelect.add(new Option(current ? `当前路径：${current}` : "选择扫描到的 Node.js…", current));
+      }
+      for (const item of nodeCandidates) {
+        const tag = item.supported ? "可用" : "需 22+";
+        candidateSelect.add(new Option(`Node.js v${item.version}（${tag}）— ${item.path}`, item.path));
+      }
+      candidateSelect.value = current;
+      candidateSelect.hidden = nodeCandidates.length <= 1 && Boolean(matched);
+    }
+
+    scanButton.addEventListener("click", async () => {
+      if (scanningNode || saving) return;
+      scanningNode = true;
+      syncNodeStatus();
+      status("正在扫描系统中的 Node.js…");
+      try {
+        const result = await bridge.apiPost("settings", { action: "scan_node" });
+        nodeCandidates = Array.isArray(result.candidates) ? result.candidates : [];
+        if (result.best?.path) {
+          control.value = result.best.path;
+          setDraft(field, result.best.path);
+          status(
+            drafts.has(field.key)
+              ? `已扫描并填入 Node.js v${result.best.version}，请保存配置`
+              : `当前已是最佳 Node.js v${result.best.version}`
+          );
+        } else if (nodeCandidates.length > 0) {
+          status(`仅扫描到 Node.js v${nodeCandidates[0].version}，R 插件需要 22 或更高版本`, true);
+        } else {
+          status("未扫描到可用的 Node.js，请确认已安装 Node.js 22+", true);
+        }
+      } catch (error) {
+        status(error.message || "扫描 Node.js 失败", true);
+      } finally {
+        scanningNode = false;
+        syncNodeStatus();
+      }
+    });
+
+    candidateSelect.addEventListener("change", () => {
+      control.value = candidateSelect.value;
+      setDraft(field, control.value);
+      syncNodeStatus();
+    });
+    control.addEventListener("input", syncNodeStatus);
+    syncNodeStatus();
+    wrapper.append(control, scanButton);
+    controls.append(nodeStatus, wrapper, candidateSelect);
   } else {
     controls.append(control);
     if (field.key === "globalBlackList") {
