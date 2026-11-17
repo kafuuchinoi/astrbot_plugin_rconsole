@@ -283,9 +283,9 @@
     "default": false
   },
   "douyinEnableSsrBackup": {
-    "description": "是否开启抖音 SSR 免 Cookie 兜底；默认关闭，仅用于普通视频在无 Cookie 或主接口失败时兜底",
+    "description": "是否开启抖音 SSR 免 Cookie 兜底；默认开启，用于普通视频在无 Cookie 或主接口失败时兜底",
     "type": "bool",
-    "default": false
+    "default": true
   },
   "douyinDisplayCover": {
     "description": "true-显示封面，false-不显示封面",

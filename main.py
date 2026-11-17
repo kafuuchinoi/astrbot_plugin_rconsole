@@ -707,8 +707,14 @@ class RConsolePlugin(Star):
             raise ValueError("未支持的 OneBot 操作")
         if self_id is not None:
             params["self_id"] = self_id
-        async with asyncio.timeout(90):
-            result = await event.bot.call_action(action, **params)
+        try:
+            async with asyncio.timeout(90):
+                result = await event.bot.call_action(action, **params)
+        except Exception:
+            if action not in {"send_group_msg", "send_private_msg"} or not await self.fallback_video_base64(params.get("message")):
+                raise
+            async with asyncio.timeout(90):
+                result = await event.bot.call_action(action, **params)
         if recall and isinstance(result, dict) and result.get("message_id"):
             task = asyncio.create_task(self.recall(event.bot, self_id, result["message_id"], recall))
             self.recalls.add(task)
@@ -743,6 +749,26 @@ class RConsolePlugin(Star):
             return remote + "/" + path.relative_to(self.directory).as_posix()
         return str(path)
 
+    async def fallback_video_base64(self, message) -> bool:
+        if not isinstance(message, list):
+            return False
+        converted = False
+        for seg in message:
+            if not isinstance(seg, dict) or seg.get("type") != "video":
+                continue
+            data = seg.get("data")
+            file_val = data.get("file") if isinstance(data, dict) else None
+            if not isinstance(file_val, str) or file_val.startswith(("https://", "http://", "base64://")):
+                continue
+            try:
+                media = self.local_file(file_val)
+                content = await asyncio.to_thread(media.read_bytes)
+                data["file"] = "base64://" + base64.b64encode(content).decode("ascii")
+                converted = True
+            except Exception:
+                pass
+        return converted
+
     async def segments(self, message) -> list[dict]:
         entries = message if isinstance(message, list) else [message]
         result = []
@@ -761,7 +787,8 @@ class RConsolePlugin(Star):
                     if not value.startswith(("https://", "http://", "base64://")):
                         media = self.local_file(value)
                         if kind == "video":
-                            data["file"] = self.onebot_path(media)
+                            remote = self.config.get("onebotMediaPath", "").rstrip("/\\")
+                            data["file"] = self.onebot_path(media) if remote else media.as_uri()
                         else:
                             content = await asyncio.to_thread(media.read_bytes)
                             data["file"] = "base64://" + base64.b64encode(content).decode("ascii")

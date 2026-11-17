@@ -313,7 +313,7 @@ async function probeDouyinVideoQuality(videoId, ratio) {
             ...getDouyinHeaders(),
             Range: "bytes=0-1",
         },
-        timeout: 15000,
+        timeout: 8000,
         responseType: "arraybuffer",
         maxRedirects: 5,
         validateStatus: status => status >= 200 && status < 400,
@@ -335,26 +335,19 @@ async function probeDouyinVideoQuality(videoId, ratio) {
 
 async function probeDouyinVideoQualities(videoId, preferCompressed = false) {
     const orderedRatios = preferCompressed ? DOUYIN_COMPRESSED_PLAY_RATIOS : DOUYIN_PLAY_RATIOS;
-    const available = [];
-    const seenSize = new Set();
 
     for (const ratio of orderedRatios) {
         try {
             const result = await probeDouyinVideoQuality(videoId, ratio);
-            if (!result) {
-                continue;
-            }
-
-            if (!seenSize.has(result.size)) {
-                seenSize.add(result.size);
-                available.push(result);
+            if (result) {
+                return [result];
             }
         } catch (error) {
             logger.debug?.(`[R插件][抖音SSR兜底] 画质探测失败 ${ratio}: ${error.message}`);
         }
     }
 
-    return available;
+    return [];
 }
 
 export async function registerAnonymousDouyinTtwid() {

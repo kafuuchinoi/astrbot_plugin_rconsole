@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { finished } from "node:stream/promises";
+import { finished, pipeline } from "node:stream/promises";
 import axios from "axios";
 import { execFile, execFileSync } from "node:child_process";
 import { HttpsProxyAgent } from 'https-proxy-agent';
@@ -455,7 +455,7 @@ export class tools extends plugin {
         // 加载抖音是否压缩
         this.douyinCompression = this.toolsConfig.douyinCompression;
         // 加载抖音是否开启 SSR 免 Cookie 兜底
-        this.douyinEnableSsrBackup = this.toolsConfig.douyinEnableSsrBackup ?? false;
+        this.douyinEnableSsrBackup = this.toolsConfig.douyinEnableSsrBackup ?? true;
         // 加载抖音是否显示封面
         this.douyinDisplayCover = this.toolsConfig.douyinDisplayCover ?? true;
         // 加载抖音是否开启评论
@@ -742,13 +742,13 @@ export class tools extends plugin {
             return resp;
         };
         // 如果失败进行3次重试
+        let item = null;
         try {
             const data = await retryAxiosReq(dyResponse);
-            // saveJsonToFile(data);
             // 直播数据逻辑
             if (douUrl.includes("live")) {
-                const item = await data.data.data?.[0];
-                const { title, cover, user_count_str, stream_url } = item;
+                const liveItem = await data.data.data?.[0];
+                const { title, cover, user_count_str, stream_url } = liveItem;
                 const dySendContent = `${this.identifyPrefix}识别：抖音直播，${title}`;
                 // 封面
                 const dyCover = cover.url_list?.[0] || cover.url_list?.at(-1);
@@ -761,8 +761,7 @@ export class tools extends plugin {
                 await this.sendStreamSegment(e, stream_url?.flv_pull_url?.HD1 || stream_url?.flv_pull_url?.FULL_HD1 || stream_url?.flv_pull_url?.SD1 || stream_url?.flv_pull_url?.SD2);
                 return;
             }
-            const item = await data.aweme_detail;
-            // await saveJsonToFile(item);
+            item = await data.aweme_detail;
             if (item == null) {
                 triedAppBackup = true;
                 if (await this.tryDouyinAppBackup(e, douUrl, {
@@ -776,7 +775,7 @@ export class tools extends plugin {
                 if (await this.tryDouyinSsrBackup(e, douUrl, {
                     douId,
                     ttwid,
-                    canUseSsrBackup,
+                    canUseSsrBackup: canUseSsrBackup || !isLiveUrl,
                     reason: "主接口与App兜底均返回空数据",
                 })) {
                     return true;
@@ -784,8 +783,6 @@ export class tools extends plugin {
                 e.reply("R插件无法识别到当前抖音内容，请换一个试试！");
                 return;
             }
-
-            await this.handleDouyinItem(e, item, douUrl, douId, headers);
         } catch (err) {
             if (!triedAppBackup && await this.tryDouyinAppBackup(e, douUrl, {
                 douId,
@@ -798,14 +795,16 @@ export class tools extends plugin {
             if (await this.tryDouyinSsrBackup(e, douUrl, {
                 douId,
                 ttwid,
-                canUseSsrBackup,
+                canUseSsrBackup: canUseSsrBackup || !isLiveUrl,
                 reason: `主接口异常: ${err.message}`,
             })) {
                 return true;
             }
             logger.error(err);
             logger.mark(`Cookie 过期或者 Cookie 没有填写，请参考\n${HELP_DOC}\n尝试无效后可以到官方QQ群[575663150]提出 bug 等待解决`);
+            return true;
         }
+        await this.handleDouyinItem(e, item, douUrl, douId, headers);
         return true;
     }
 
@@ -849,9 +848,18 @@ export class tools extends plugin {
         } else if (urlType === "video") {
             const videoAddrURI = item.video?.play_addr?.uri;
             const resolution = this.douyinCompression ? "720p" : "1080p";
-            const resUrl = videoAddrURI
-                ? DY_TOUTIAO_INFO.replace("1080p", resolution).replace("{}", videoAddrURI)
-                : (item.video?.play_addr?.url_list?.[0] || "");
+            const directUrls = [
+                ...(item.video?.play_addr_h264?.url_list || []),
+                ...(item.video?.play_addr?.url_list || []),
+            ].filter(Boolean);
+            const toutiaoUrls = videoAddrURI
+                ? [
+                    DY_TOUTIAO_INFO.replace("1080p", resolution).replace("{}", videoAddrURI),
+                    DY_TOUTIAO_INFO.replace("1080p", "720p").replace("{}", videoAddrURI),
+                ]
+                : [];
+            const candidateUrls = [...new Set([...directUrls, ...toutiaoUrls])];
+            const resUrl = candidateUrls[0] || "";
             if (!resUrl) {
                 logger.warn(`[R插件][抖音] 作品 ${douId} 视频流地址为空`);
                 e.reply("R插件未能获取到当前抖音视频播放地址，请稍后再试！");
@@ -869,7 +877,11 @@ export class tools extends plugin {
                 durationSeconds: Math.trunc((item.video?.duration || item.duration || 0) / 1000),
                 coverUrl: dyCover,
                 videoUrl: resUrl,
-                downloadHeaders: null,
+                fallbackVideoUrls: candidateUrls.slice(1),
+                downloadHeaders: {
+                    "User-Agent": COMMON_USER_AGENT,
+                    Referer: "https://www.douyin.com/",
+                },
                 commentHeaders: headers,
                 enableComments: true,
                 label: isStory ? "抖音日常" : "抖音",
@@ -1139,6 +1151,7 @@ export class tools extends plugin {
             durationSeconds = 0,
             coverUrl = "",
             videoUrl = "",
+            fallbackVideoUrls = [],
             downloadHeaders = null,
             commentHeaders = null,
             enableComments = false,
@@ -1170,7 +1183,23 @@ export class tools extends plugin {
         }
 
         // downloadHeaders 允许 SSR 兜底链路把 Referer 等请求头透传到下载器。
-        const videoPath = await this.downloadVideo(videoUrl, false, downloadHeaders, this.videoDownloadConcurrency, 'douyin.mp4');
+        const allVideoUrls = [...new Set([videoUrl, ...(fallbackVideoUrls || [])].filter(Boolean))];
+        let videoPath = null;
+        let lastErr = null;
+        for (const candidateUrl of allVideoUrls) {
+            try {
+                videoPath = await this.downloadVideo(candidateUrl, false, downloadHeaders, this.videoDownloadConcurrency, `douyin_${douId || Date.now()}.mp4`);
+                if (videoPath) break;
+            } catch (err) {
+                lastErr = err;
+                logger.warn(`[R插件][抖音] 视频源下载失败，尝试备用源: ${err.message}`);
+            }
+        }
+        if (!videoPath) {
+            logger.error(`[R插件][抖音] 作品 ${douId} 所有视频源下载失败: ${lastErr?.message || "未知错误"}`);
+            await e.reply("抖音视频下载失败，请稍后重试");
+            return;
+        }
         await this.sendVideoToUpload(e, videoPath);
 
         if (enableComments && commentHeaders) {
@@ -6049,39 +6078,40 @@ export class tools extends plugin {
      * @returns {Promise<string>}
      */
     async douyinRequest(url) {
-        const params = {
-            headers: {
-                "User-Agent": COMMON_USER_AGENT,
-            },
-            timeout: 10000,
+        const extractTtwid = (setCookieHeaders) => {
+            if (!setCookieHeaders) return undefined;
+            const list = Array.isArray(setCookieHeaders) ? setCookieHeaders : [setCookieHeaders];
+            let val;
+            for (const cookie of list) {
+                const match = String(cookie).match(/ttwid=([^;]+)/);
+                if (match?.[1]) val = match[1];
+            }
+            return val;
         };
         try {
-            const resp = await axios.get(url, params);
-
-            const location = resp.request.res.responseUrl;
-
-            const setCookieHeaders = resp.headers['set-cookie'];
-            let ttwidValue;
-            if (setCookieHeaders) {
-                setCookieHeaders.forEach(cookie => {
-                    // 使用正则表达式提取 ttwid 的值
-                    const ttwidMatch = cookie.match(/ttwid=([^;]+)/);
-                    if (ttwidMatch) {
-                        ttwidValue = ttwidMatch[1];
-                    }
-                });
+            const firstResp = await axios.get(url, {
+                headers: { "User-Agent": COMMON_USER_AGENT },
+                timeout: 8000,
+                maxRedirects: 0,
+                validateStatus: status => status >= 200 && status < 400,
+            }).catch(() => null);
+            if (firstResp?.headers?.location) {
+                const redirected = new URL(firstResp.headers.location, url).toString();
+                return {
+                    location: redirected,
+                    ttwidValue: extractTtwid(firstResp.headers['set-cookie']),
+                };
             }
-
-            return new Promise((resolve, reject) => {
-                if (location != null) {
-                    return resolve({
-                        location: location,
-                        ttwidValue: ttwidValue
-                    });
-                } else {
-                    return reject("获取失败");
-                }
+            const resp = await axios.get(url, {
+                headers: { "User-Agent": COMMON_USER_AGENT },
+                timeout: 10000,
             });
+            const location = resp.request?.res?.responseUrl || url;
+            const ttwidValue = extractTtwid(resp.headers['set-cookie']);
+            if (location != null) {
+                return { location, ttwidValue };
+            }
+            throw new Error("获取失败");
         } catch (error) {
             logger.error(error);
             throw error;
@@ -6345,15 +6375,17 @@ export class tools extends plugin {
                 try {
                     const headRes = await axios.head(url, {
                         headers: baseHeaders,
+                        timeout: 12000,
                         ...proxyOption
-                    });
-                    contentLength = Number(headRes.headers['content-length']) || 0;
+                    }).catch(() => null);
+                    contentLength = Number(headRes?.headers?.['content-length']) || 0;
                     if (!contentLength) {
                         const rangeRes = await axios.get(url, {
                             headers: {
                                 ...baseHeaders,
                                 "Range": "bytes=0-1"
                             },
+                            timeout: 12000,
                             responseType: "arraybuffer",
                             ...proxyOption
                         });
@@ -6385,6 +6417,7 @@ export class tools extends plugin {
 
             // 带重试的分片下载函数
             const downloadPartWithRetry = async (partIndex, start, end) => {
+                const partPath = `${target}.part${partIndex}`;
                 for (let retry = 0; retry <= maxRetries; retry++) {
                     try {
                         const partAxiosConfig = {
@@ -6392,23 +6425,19 @@ export class tools extends plugin {
                                 ...baseHeaders,
                                 "Range": `bytes=${start}-${end}`
                             },
+                            timeout: 30000,
+                            signal: AbortSignal.timeout(120000),
                             responseType: "stream",
                             ...proxyOption
                         };
 
                         const res = await axios.get(url, partAxiosConfig);
-                        return new Promise((resolve, reject) => {
-                            const partPath = `${target}.part${partIndex}`;
-                            logger.mark(`[R插件][视频下载引擎] 正在下载 part${partIndex}`);
-                            const writer = fs.createWriteStream(partPath);
-                            res.data.pipe(writer);
-                            writer.on("finish", () => {
-                                logger.mark(`[R插件][视频下载引擎] part${partIndex} 下载完成`);
-                                resolve(partPath);
-                            });
-                            writer.on("error", reject);
-                        });
+                        logger.mark(`[R插件][视频下载引擎] 正在下载 part${partIndex}`);
+                        await pipeline(res.data, fs.createWriteStream(partPath));
+                        logger.mark(`[R插件][视频下载引擎] part${partIndex} 下载完成`);
+                        return partPath;
                     } catch (err) {
+                        await checkAndRemoveFile(partPath);
                         if (retry < maxRetries) {
                             logger.warn(`[R插件][视频下载] part${partIndex} 下载失败，重试中... (${retry + 1}/${maxRetries}): ${err.message}`);
                             await new Promise(resolve => setTimeout(resolve, retryDelay));
@@ -6446,12 +6475,12 @@ export class tools extends plugin {
                 });
             }
 
-            writer.close();
+            await new Promise(resolve => writer.end(resolve));
 
             return target;
         } catch (err) {
-            logger.error(`下载视频发生错误！\ninfo:${err}`);
-            throw err;
+            logger.warn(`[R插件][视频下载] 多线程下载失败，回退单线程下载: ${err.message}`);
+            return await this.downloadVideoWithSingleThread(downloadVideoParams);
         }
     }
 
@@ -6588,29 +6617,29 @@ export class tools extends plugin {
      * @param downloadVideoParams
      */
     async downloadVideoWithSingleThread(downloadVideoParams) {
-        const { url, headers, userAgent, proxyOption, target, groupPath } = downloadVideoParams;
+        const { url, headers, userAgent, proxyOption, target } = downloadVideoParams;
         const maxRetries = 3;
         const retryDelay = 1000;
-        const axiosConfig = {
-            headers: headers || { "User-Agent": userAgent },
-            responseType: "stream",
-            ...proxyOption
-        };
 
         for (let retry = 0; retry <= maxRetries; retry++) {
             try {
                 await checkAndRemoveFile(target);
 
-                const res = await axios.get(url, axiosConfig);
-                logger.mark(`开始下载: ${url}`);
-                const writer = fs.createWriteStream(target);
-                res.data.pipe(writer);
-
-                return await new Promise((resolve, reject) => {
-                    writer.on("finish", () => resolve(target));
-                    writer.on("error", reject);
+                const res = await axios.get(url, {
+                    headers: headers || { "User-Agent": userAgent },
+                    responseType: "stream",
+                    timeout: 30000,
+                    signal: AbortSignal.timeout(120000),
+                    ...proxyOption,
                 });
+                logger.mark(`开始下载: ${url}`);
+                await pipeline(res.data, fs.createWriteStream(target));
+                if (!fs.existsSync(target) || fs.statSync(target).size <= 1024) {
+                    throw new Error("下载的视频文件为空或无效");
+                }
+                return target;
             } catch (err) {
+                await checkAndRemoveFile(target);
                 if (retry < maxRetries) {
                     logger.warn(`[R插件][视频下载] 下载失败，重试中... (${retry + 1}/${maxRetries}): ${err.message}`);
                     await new Promise(resolve => setTimeout(resolve, retryDelay));
@@ -6704,24 +6733,33 @@ export class tools extends plugin {
             // 正常发送视频
             if (videoSize > videoSizeLimit) {
                 e.reply(`当前视频大小：${videoSize}MB，\n大于设置的最大限制：${videoSizeLimit}MB，\n改为${e.isPrivate ? '发送文件' : '上传群文件'}`);
-                await this.uploadGroupFile(e, path); // uploadGroupFile 内部会处理删除
+                try {
+                    await this.uploadGroupFile(e, path);
+                } finally {
+                    await checkAndRemoveFile(path);
+                }
                 return true;
             } else {
                 // 使用 replyWithRetry 包装视频发送，自动处理重发
                 const result = await replyWithRetry(e, Bot, segment.video(path));
+                const retryPath = path.replace(/(\.\w+)$/, '_retry$1');
+                await checkAndRemoveFile(retryPath);
                 // 发送成功后删除原文件
                 if (result && result.message_id) {
                     await checkAndRemoveFile(path);
-                    // 同时清理可能生成的 retry 文件
-                    const retryPath = path.replace(/(\.\w+)$/, '_retry$1');
-                    await checkAndRemoveFile(retryPath);
                     return true;
                 } else {
-                    // 重发也失败了，清理文件
-                    await checkAndRemoveFile(path);
-                    const retryPath = path.replace(/(\.\w+)$/, '_retry$1');
-                    await checkAndRemoveFile(retryPath);
-                    return false;
+                    // 视频消息发送失败时回退为上传群文件/私聊文件
+                    logger.warn(`[R插件][发送视频] 视频消息发送未成功，回退为文件上传: ${path}`);
+                    try {
+                        await this.uploadGroupFile(e, path);
+                        return true;
+                    } catch (uploadErr) {
+                        logger.error(`[R插件][发送视频] 文件上传回退也失败: ${uploadErr.message}`);
+                        return false;
+                    } finally {
+                        await checkAndRemoveFile(path);
+                    }
                 }
             }
         } catch (err) {
