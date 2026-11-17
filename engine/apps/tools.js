@@ -858,7 +858,7 @@ export class tools extends plugin {
                     DY_TOUTIAO_INFO.replace("1080p", "720p").replace("{}", videoAddrURI),
                 ]
                 : [];
-            const candidateUrls = [...new Set([...directUrls, ...toutiaoUrls])];
+            const candidateUrls = [...new Set([...toutiaoUrls, ...directUrls])];
             const resUrl = candidateUrls[0] || "";
             if (!resUrl) {
                 logger.warn(`[R插件][抖音] 作品 ${douId} 视频流地址为空`);
