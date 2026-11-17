@@ -5,6 +5,10 @@ import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import template from "art-template";
 
+if (template.defaults?.rules?.[1]) {
+    template.defaults.rules[1].test = /{{([@#]?)[ \t]*(\/?)([\w\W]*?)[ \t]*}}/;
+}
+
 let browser;
 let browserPromise;
 
@@ -72,14 +76,19 @@ export default {
         const html = template(data.tplFile, {
             headStyle: "", resPath: data.pluResPath, ...data,
         });
+        await fs.mkdir("data", { recursive: true });
         const dir = await fs.mkdtemp(path.resolve("data/render-"));
         try {
             const file = path.join(dir, "index.html");
             await fs.writeFile(file, html);
-            const page = await browser.newPage({ viewport: { width: 1440, height: 1200 } });
+            const isCard = ["neteaseMusicInfo", "pick-song", "pick-song-kugou", "netease", "bili-info", "kugou-status"].includes(_name);
+            const viewport = _name === "neteaseMusicInfo"
+                ? { width: 800, height: 384 }
+                : (isCard ? { width: 800, height: 600 } : { width: 1440, height: 1200 });
+            const page = await browser.newPage({ viewport });
             try {
                 await page.goto(pathToFileURL(file).href, { waitUntil: "load", timeout: 15000 });
-                const container = page.locator("#container");
+                const container = page.locator("#container, .infoBox, .songList, .music-card, .user-card, .fullscreen-card, .page").first();
                 const image = await (await container.count()
                     ? container.screenshot({ timeout: 15000 })
                     : page.screenshot({ fullPage: true, timeout: 15000 }));

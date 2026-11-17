@@ -264,41 +264,41 @@
 <div class="page">
     <div class="card">
         <div class="avatar-wrap">
-            <img src="{{ kugouStatusData.avatarUrl }}" alt="用户头像" class="avatar">
-            {{ if kugouStatusData.hasActiveVip }}
-            <div class="avatar-badge">{{ kugouStatusData.vipTitle }}</div>
-            {{ /if }}
+            <img src="{{kugouStatusData.avatarUrl}}" alt="用户头像" class="avatar">
+            {{if kugouStatusData.hasActiveVip}}
+            <div class="avatar-badge">{{kugouStatusData.vipTitle}}</div>
+            {{/if}}
         </div>
         <div class="eyebrow">KUGOU STATUS</div>
-        <div class="username">{{ kugouStatusData.nickname }}</div>
+        <div class="username">{{kugouStatusData.nickname}}</div>
 
         <div class="identity-row">
             <div class="identity-item">
                 <div class="label">UID</div>
-                <div class="value">{{ kugouStatusData.uid }}</div>
+                <div class="value">{{kugouStatusData.uid}}</div>
             </div>
             <div class="identity-item">
                 <div class="label">上次登录</div>
-                <div class="value">{{ kugouStatusData.loginTime }}</div>
+                <div class="value">{{kugouStatusData.loginTime}}</div>
             </div>
         </div>
 
         <div class="vip-panel">
             <div class="vip-head">
-                <div class="vip-tag">{{ kugouStatusData.vipTitle }}</div>
-                <div class="vip-state">{{ kugouStatusData.vipStateText }}</div>
+                <div class="vip-tag">{{kugouStatusData.vipTitle}}</div>
+                <div class="vip-state">{{kugouStatusData.vipStateText}}</div>
             </div>
-            <div class="vip-subtitle">{{ kugouStatusData.vipSubtitle }}</div>
-            <div class="vip-expire">{{ kugouStatusData.vipExpireText }}</div>
+            <div class="vip-subtitle">{{kugouStatusData.vipSubtitle}}</div>
+            <div class="vip-expire">{{kugouStatusData.vipExpireText}}</div>
         </div>
 
         <div class="stats">
-            {{ each kugouStatusData.stats item }}
+            {{each kugouStatusData.stats item}}
             <div class="stat">
-                <div class="stat-value">{{ item.value }}</div>
-                <div class="stat-label">{{ item.label }}</div>
+                <div class="stat-value">{{item.value}}</div>
+                <div class="stat-label">{{item.label}}</div>
             </div>
-            {{ /each }}
+            {{/each}}
         </div>
     </div>
 </div>

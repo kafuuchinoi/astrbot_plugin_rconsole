@@ -216,21 +216,21 @@
             <li class="song-item">
                 <span class="song-rank">{{ key + 1 }}</span>
                 <div class="cover-wrapper">
-                    {{ if info.cover && info.cover != 'def' }}
-                    <img class="song-cover" src="{{ info.cover }}" alt="">
-                    {{ else }}
+                    {{if info.cover && info.cover != 'def'}}
+                    <img class="song-cover" src="{{info.cover}}" alt="">
+                    {{else}}
                     <div class="cover-fallback">KG</div>
-                    {{ /if }}
+                    {{/if}}
                 </div>
                 <div class="song-info">
-                    <div class="song-title">{{ info.songName || '未知歌曲' }}</div>
-                    <div class="song-artist">{{ info.singerName || '未知歌手' }}</div>
+                    <div class="song-title">{{info.songName || '未知歌曲'}}</div>
+                    <div class="song-artist">{{info.singerName || '未知歌手'}}</div>
                 </div>
                 <div class="song-action">
-                    <span class="song-duration">{{ info.duration || '--:--' }}</span>
+                    <span class="song-duration">{{info.duration || '--:--'}}</span>
                 </div>
             </li>
-            {{ /each }}
+            {{/each}}
         </ul>
 
         <div class="footer">
