@@ -2298,7 +2298,7 @@ export class tools extends plugin {
                 }
 
                 if (data.audioUrl != null) {
-                    await this.downBili(tempPath, data.videoUrl, data.audioUrl);
+                    await this.downBili(tempPath, data);
                 } else {
                     // 处理无音频的情况
                     await downloadBFile(data.videoUrl, `${tempPath}.mp4`, _.throttle(
@@ -2307,7 +2307,7 @@ export class tools extends plugin {
                                 data: value,
                             }),
                         1000,
-                    ));
+                    ), 0, 1, data.videoFallbackUrls);
                 }
 
                 // 上传视频
@@ -6064,17 +6064,16 @@ export class tools extends plugin {
     /**
      * 哔哩哔哩下载
      * @param title
-     * @param videoUrl
-     * @param audioUrl
+     * @param streams
      * @returns {Promise<unknown>}
      */
-    async downBili(title, videoUrl, audioUrl) {
+    async downBili(title, { videoUrl, audioUrl, videoFallbackUrls, audioFallbackUrls }) {
         const startTime = Date.now();
         const videoCdn = new URL(videoUrl).hostname;
         const audioCdn = new URL(audioUrl).hostname;
         logger.info(`[R插件][BILI下载] 开始下载 | 视频CDN: ${videoCdn} | 音频CDN: ${audioCdn}`);
 
-        return Promise.all([
+        const downloads = await Promise.allSettled([
             downloadBFile(
                 videoUrl,
                 title + "-video.m4s",
@@ -6086,7 +6085,8 @@ export class tools extends plugin {
                     1000,
                 ),
                 this.biliDownloadMethod,
-                this.videoDownloadConcurrency
+                this.videoDownloadConcurrency,
+                videoFallbackUrls,
             ),
             downloadBFile(
                 audioUrl,
@@ -6099,13 +6099,20 @@ export class tools extends plugin {
                     1000,
                 ),
                 this.biliDownloadMethod,
-                this.videoDownloadConcurrency
+                this.videoDownloadConcurrency,
+                audioFallbackUrls,
             ),
-        ]).then(data => {
-            const duration = ((Date.now() - startTime) / 1000).toFixed(2);
-            logger.info(`[R插件][BILI下载] 音视频下载完成，总用时: ${duration}s，开始合并...`);
-            return mergeFileToMp4(data[0].fullFileName, data[1].fullFileName, `${title}.mp4`);
-        });
+        ]);
+        const [video, audio] = downloads;
+        if (video.status === "rejected" || audio.status === "rejected") {
+            await Promise.all(downloads.map(result => result.status === "fulfilled"
+                ? fs.promises.rm(result.value.fullFileName, { force: true })
+                : undefined));
+            throw video.status === "rejected" ? video.reason : audio.reason;
+        }
+        const duration = ((Date.now() - startTime) / 1000).toFixed(2);
+        logger.info(`[R插件][BILI下载] 音视频下载完成，总用时: ${duration}s，开始合并...`);
+        return mergeFileToMp4(video.value.fullFileName, audio.value.fullFileName, `${title}.mp4`);
     }
 
     /**

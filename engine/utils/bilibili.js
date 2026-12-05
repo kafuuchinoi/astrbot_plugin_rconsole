@@ -2,6 +2,8 @@ import axios from 'axios'
 import { spawn } from 'child_process';
 import child_process from 'node:child_process'
 import fs from "node:fs";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import path from "path";
 import qrcode from "qrcode"
 import util from "util";
@@ -112,12 +114,13 @@ export function calculateFnval(qn, smartResolution = false) {
  * @param progressCallback          下载进度
  * @param biliDownloadMethod        下载方式 {BILI_DOWNLOAD_METHOD}
  * @param videoDownloadConcurrency  视频下载并发
+ * @param fallbackUrls              自动 CDN 模式下的备用地址
  * @returns {Promise<any>}
  */
-export async function downloadBFile(url, fullFileName, progressCallback, biliDownloadMethod = 0, videoDownloadConcurrency = 1) {
+export async function downloadBFile(url, fullFileName, progressCallback, biliDownloadMethod = 0, videoDownloadConcurrency = 1, fallbackUrls = []) {
     if (biliDownloadMethod === 0) {
         // 原生
-        return normalDownloadBFile(url, fullFileName, progressCallback);
+        return normalDownloadBFile([url, ...fallbackUrls], fullFileName, progressCallback);
     }
     if (biliDownloadMethod === 1) {
         // 性能 Aria2
@@ -129,69 +132,50 @@ export async function downloadBFile(url, fullFileName, progressCallback, biliDow
 }
 
 /**
- * 正常下载
- * @param url
- * @param fullFileName
- * @param progressCallback
- * @returns {Promise<{fullFileName: string, totalLen: number}>}
+ * 原生下载。自动模式下优先尝试不同的 CDN，再重试已用过的地址。
  */
-async function normalDownloadBFile(url, fullFileName, progressCallback) {
-    const startTime = Date.now();
-    // 防御性URL解析
-    let cdnHost = 'unknown';
-    try {
-        cdnHost = new URL(url).hostname;
-    } catch (e) {
-        logger.warn(`[R插件][BILI下载] 无法解析CDN主机名: ${e.message}`);
-    }
+async function normalDownloadBFile(urls, fullFileName, progressCallback) {
     const maxRetries = 3;
-    const baseRetryDelay = 1000; // 指数退避基础延迟
-
+    const partialPath = fullFileName + ".part";
     for (let retry = 0; retry <= maxRetries; retry++) {
+        const url = urls[retry % urls.length];
+        const cdnHost = new URL(url).hostname;
+        const startTime = Date.now();
         try {
-            return await axios
-                .get(url, {
-                    responseType: 'stream',
-                    headers: {
-                        ...BILI_HEADER
-                    },
-                })
-                .then(({ data, headers }) => {
-                    let currentLen = 0;
-                    const totalLen = headers['content-length'];
-
-                    return new Promise((resolve, reject) => {
-                        data.on('data', ({ length }) => {
-                            currentLen += length;
-                            progressCallback?.(currentLen / totalLen);
-                        });
-
-                        data.on('error', reject);
-
-                        data.pipe(
-                            fs.createWriteStream(fullFileName).on('finish', () => {
-                                const duration = ((Date.now() - startTime) / 1000).toFixed(2);
-                                const sizeMB = (totalLen / 1024 / 1024).toFixed(2);
-                                const speed = (sizeMB / duration).toFixed(2);
-                                logger.info(`[R插件][下载完成] CDN: ${cdnHost}, 大小: ${sizeMB}MB, 用时: ${duration}s, 速度: ${speed}MB/s`);
-                                resolve({
-                                    fullFileName,
-                                    totalLen,
-                                });
-                            }).on('error', reject),
-                        );
-                    });
-                });
+            const { data, headers } = await axios.get(url, {
+                responseType: "stream",
+                headers: BILI_HEADER,
+                timeout: 30_000,
+            });
+            const expectedLength = Number(headers["content-length"]);
+            let totalLen = 0;
+            const progressStream = new Transform({
+                transform(chunk, _encoding, callback) {
+                    totalLen += chunk.length;
+                    if (expectedLength > 0) progressCallback?.(totalLen / expectedLength);
+                    callback(null, chunk);
+                },
+            });
+            await pipeline(data, progressStream, fs.createWriteStream(partialPath));
+            if (!totalLen || (expectedLength > 0 && totalLen !== expectedLength)) {
+                throw new Error("下载内容为空或长度不完整");
+            }
+            await fs.promises.rename(partialPath, fullFileName);
+            const duration = (Date.now() - startTime) / 1000;
+            const sizeMB = totalLen / (1024 * 1024);
+            logger.info(`[R插件][下载完成] CDN: ${cdnHost}, 大小: ${sizeMB.toFixed(2)}MB, 用时: ${duration.toFixed(2)}s`);
+            return { fullFileName, totalLen };
         } catch (err) {
-            if (retry < maxRetries) {
-                // 指数退避: 1s, 2s, 4s
-                const delay = baseRetryDelay * Math.pow(2, retry);
-                logger.warn(`[R插件][BILI下载] 下载失败，${delay / 1000}秒后重试 (${retry + 1}/${maxRetries}): ${err.message}`);
-                await new Promise(resolve => setTimeout(resolve, delay));
-            } else {
-                logger.error(`[R插件][BILI下载] 下载最终失败: ${err.message}`);
+            await fs.promises.rm(partialPath, { force: true });
+            if (retry === maxRetries) {
+                logger.error(`[R插件][BILI下载] CDN ${cdnHost} 下载最终失败: ${err.message}`);
                 throw err;
             }
+            const delay = 1000 * 2 ** retry;
+            const nextUrl = urls[(retry + 1) % urls.length];
+            const action = nextUrl === url ? "重试" : `切换到 ${new URL(nextUrl).hostname}`;
+            logger.warn(`[R插件][BILI下载] CDN ${cdnHost} 下载失败，${delay / 1000}秒后${action} (${retry + 1}/${maxRetries}): ${err.message}`);
+            await new Promise(resolve => setTimeout(resolve, delay));
         }
     }
 }
@@ -437,9 +421,10 @@ export async function getDownloadUrl(url, SESSDATA, qn, duration = 0, smartResol
                 return { videoUrl: null, audioUrl: null };
             }
             const firstDurl = durlData[0];
-            const videoUrl = selectAndAvoidMCdnUrl(firstDurl.url, firstDurl.backup_url || []);
+            const videoUrl = selectAndAvoidMCdnUrl(firstDurl.url, firstDurl.backup_url, cdnMode);
+            const videoFallbackUrls = getBiliFallbackUrls(videoUrl, firstDurl.url, firstDurl.backup_url, cdnMode);
             logger.info(`[R插件][BILI下载] 番剧DURL格式，大小: ${Math.round(firstDurl.size / 1024 / 1024)}MB, 时长: ${Math.round(firstDurl.length / 1000)}秒`);
-            return { videoUrl, audioUrl: null };
+            return { videoUrl, audioUrl: null, videoFallbackUrls };
         }
     } else {
         // 普通视频
@@ -491,12 +476,13 @@ export async function getDownloadUrl(url, SESSDATA, qn, duration = 0, smartResol
                 }
             }
 
-            const videoUrl = selectAndAvoidMCdnUrl(currentDurl.url, currentDurl.backup_url || [], cdnMode);
+            const videoUrl = selectAndAvoidMCdnUrl(currentDurl.url, currentDurl.backup_url, cdnMode);
+            const videoFallbackUrls = getBiliFallbackUrls(videoUrl, currentDurl.url, currentDurl.backup_url, cdnMode);
             const durationSec = Math.round((currentDurl.length || 0) / 1000);
             const qualityDesc = supportFormats.find(f => f.quality === currentQuality)?.new_description || `QN${currentQuality}`;
 
             logger.info(`[R插件][BILI下载] ${isPreview ? '❗试看视频' : 'DURL视频'}: ${qualityDesc}, ${durationSec}秒`);
-            return { videoUrl, audioUrl: null, isPreview, previewDuration: durationSec, qualityDesc };
+            return { videoUrl, audioUrl: null, videoFallbackUrls, isPreview, previewDuration: durationSec, qualityDesc };
         }
     }
 
@@ -847,19 +833,20 @@ export async function getDownloadUrl(url, SESSDATA, qn, duration = 0, smartResol
     logger.debug(`[R插件][BILI下载] 请求画质: ${qualityText}, 实际获取画质: ${videoData.height}p，分辨率: ${videoData.width}x${videoData.height}, 编码: ${videoData.codecs}, 码率: ${Math.round(videoData.bandwidth / 1024)}kbps`);
 
     // 提取信息
-    const { backupUrl: videoBackupUrl, baseUrl: videoBaseUrl } = videoData;
-    const videoUrl = selectAndAvoidMCdnUrl(videoBaseUrl, videoBackupUrl, cdnMode);
+    const videoBaseUrl = videoData.baseUrl || videoData.base_url;
+    const videoBackupUrls = videoData.backupUrl || videoData.backup_url;
+    const videoUrl = selectAndAvoidMCdnUrl(videoBaseUrl, videoBackupUrls, cdnMode);
+    const videoFallbackUrls = getBiliFallbackUrls(videoUrl, videoBaseUrl, videoBackupUrls, cdnMode);
 
-    // 音频处理 - 选择对应画质的音频流
     const audioData = audio?.[0];
-    let audioUrl = null;
-    if (audioData != null && audioData !== undefined) {
-        const { backupUrl: audioBackupUrl, baseUrl: audioBaseUrl } = audioData;
-        audioUrl = selectAndAvoidMCdnUrl(audioBaseUrl, audioBackupUrl, cdnMode);
-        logger.debug(`[R插件][BILI下载] 音频码率: ${Math.round(audioData.bandwidth / 1024)}kbps`);
-    }
+    if (!audioData) return { videoUrl, videoFallbackUrls, audioUrl: null };
 
-    return { videoUrl, audioUrl };
+    const audioBaseUrl = audioData.baseUrl || audioData.base_url;
+    const audioBackupUrls = audioData.backupUrl || audioData.backup_url;
+    const audioUrl = selectAndAvoidMCdnUrl(audioBaseUrl, audioBackupUrls, cdnMode);
+    const audioFallbackUrls = getBiliFallbackUrls(audioUrl, audioBaseUrl, audioBackupUrls, cdnMode);
+    logger.debug(`[R插件][BILI下载] 音频码率: ${Math.round(audioData.bandwidth / 1024)}kbps`);
+    return { videoUrl, videoFallbackUrls, audioUrl, audioFallbackUrls };
 }
 
 /**
@@ -1816,6 +1803,12 @@ export async function filterBiliDescLink(link) {
         return link.replace(regex, '').replace(/\n/g, '').trim();
     }
     return link;
+}
+
+function getBiliFallbackUrls(selectedUrl, baseUrl, backupUrls, cdnMode) {
+    if (cdnMode !== 0) return [];
+    const candidates = [...(Array.isArray(backupUrls) ? backupUrls : []), baseUrl];
+    return [...new Set(candidates)].filter(url => url !== selectedUrl && /^https?:\/\//i.test(url ?? ""));
 }
 
 /**
