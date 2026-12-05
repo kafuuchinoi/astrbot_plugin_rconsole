@@ -5,7 +5,7 @@
       <span class="cmd">🎯 智能分辨率</span>,
       新增<span class="cmd">智能分辨率开关</span>：自动获取最高可用画质，避免转为群文件上传,
       支持<span class="cmd">全画质自动检测</span>：从8K/4K/HDR等最高画质开始评估，自动适配最佳画质,
-      优化<span class="cmd">编码选择策略</span>：优先AV1 > HEVC > AVC，兼顾画质与文件体积，B站/油管通用,
+      优化<span class="cmd">编码选择策略</span>：B站默认 HEVC > AV1 > AVC，油管默认 AV1 > VP9 > AVC,
       <span class="cmd">🎬 番剧会员解析</span>,
       新增<span class="cmd">会员番剧下载</span>：登录大会员账号后支持下载付费番剧内容,
       番剧<span class="cmd">独立配置策略</span>：不受文件大小限制，有独立时长限制配置,

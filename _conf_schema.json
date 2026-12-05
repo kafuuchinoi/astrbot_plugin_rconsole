@@ -59,7 +59,7 @@
     "default": false
   },
   "videoCodec": {
-    "description": "视频编码选择（影响B站和YouTube）：auto=自动选择最佳编码, av1=AV1编码(最小体积,PC QQ可能无法播放), hevc=HEVC/H.265编码, avc=AVC/H.264编码(最佳兼容)",
+    "description": "视频编码选择（影响B站和YouTube）：auto=B站优先 HEVC > AV1 > AVC，YouTube 优先 AV1 > VP9 > AVC, av1=AV1编码(最小体积,PC QQ可能无法播放), hevc=HEVC/H.265编码（YouTube 不支持时自动降级）, avc=AVC/H.264编码(最佳兼容)",
     "type": "string",
     "default": "auto"
   },
@@ -175,7 +175,7 @@
     "default": 10
   },
   "biliComments": {
-    "description": "是否开启哔哩哔哩评论图片渲染，默认关闭",
+    "description": "是否渲染哔哩哔哩视频、动态和专栏的评论截图，默认关闭",
     "type": "bool",
     "default": false
   },

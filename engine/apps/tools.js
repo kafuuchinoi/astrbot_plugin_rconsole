@@ -956,27 +956,42 @@ export class tools extends plugin {
     async handleDouyinArticle(e, itemId, headers, douUrl = "") {
         try {
             const article = await fetchDouyinArticleDetail(itemId, this.douyinCookie);
+            const title = String(article.title || "").trim();
+            const desc = String(article.desc || "").trim();
             const body = article.body || "";
+            const articleText = [title, body].filter(Boolean).join("\n\n");
             const segments = Array.isArray(article.segments) && article.segments.length > 0
                 ? article.segments
                 : (body ? [{ type: "text", content: body }] : []);
             const dyCover = article.coverUrl || "";
             const articleUrl = douUrl || `https://www.douyin.com/note/${itemId}`;
-            const dySendContent = `${this.identifyPrefix}识别：抖音长图文，作者：${article.authorNickname}${article.title ? `\n📝 标题：${article.title}` : ""}`;
+            const dySendContent = `${this.identifyPrefix}识别：抖音长图文，作者：${article.authorNickname}${desc ? `\n📝 简介：${desc}` : ""}`;
 
             const combinedMessage = [];
             let imageCount = 0;
+            let titlePrepended = !title;
             for (const seg of segments) {
                 if (seg.type === "image") {
+                    if (!titlePrepended) {
+                        combinedMessage.push(`${title}\n`);
+                        titlePrepended = true;
+                    }
                     imageCount++;
                     combinedMessage.push(segment.image(seg.url));
                 } else if (seg.type === "text" && seg.content) {
-                    combinedMessage.push(...splitDouyinArticleText(seg.content, DOUYIN_ARTICLE_CHUNK_SIZE));
+                    const textContent = !titlePrepended
+                        ? `${title}\n\n${seg.content}`
+                        : seg.content;
+                    titlePrepended = true;
+                    combinedMessage.push(...splitDouyinArticleText(textContent, DOUYIN_ARTICLE_CHUNK_SIZE));
                 }
+            }
+            if (!titlePrepended) {
+                combinedMessage.push(title);
             }
 
             const limit = this.msgElementLimit || 50;
-            const shouldForward = body.length > this.douyinArticleForwardThreshold
+            const shouldForward = articleText.length > this.douyinArticleForwardThreshold
                 || this.douyinArticleForwardThreshold === 0
                 || (this.globalImageLimit > 0 && imageCount > this.globalImageLimit)
                 || combinedMessage.length > limit;
@@ -1002,7 +1017,7 @@ export class tools extends plugin {
             } else {
                 const hasInlineImage = segments.some(seg => seg.type === "image");
                 if (!hasInlineImage) {
-                    const text = body ? `${dySendContent}\n\n${body}` : dySendContent;
+                    const text = articleText ? `${dySendContent}\n\n${articleText}` : dySendContent;
                     const textChunks = splitDouyinArticleText(text, DOUYIN_ARTICLE_CHUNK_SIZE);
                     if (this.douyinDisplayCover && dyCover && textChunks.length > 0) {
                         await replyWithRetry(e, Bot, [segment.image(dyCover), textChunks[0]]);
@@ -1029,7 +1044,7 @@ export class tools extends plugin {
 
             // 只有在开启评论且配置了 Cookie 时调用 避免免 Cookie 解析成功时进入
             if (!_.isEmpty(this.douyinCookie)) {
-                await this.douyinComment(e, itemId, headers, article.title, dyCover, article.commentAuthor);
+                await this.douyinComment(e, itemId, headers, desc, dyCover, article.commentAuthor);
             }
         } catch (error) {
             logger.error(`[R插件][抖音长图文] 解析失败 itemId=${itemId}: ${error.message}`);
@@ -1504,8 +1519,6 @@ export class tools extends plugin {
             const musicTitle = item.music.matched_pgc_sound?.title || item.music.title || '抖音BGM';
             // 歌手优先级：版权音乐作者 > 原声音乐作者
             const musicAuthor = item.music.matched_pgc_sound?.author || item.music.author || '';
-            // 完整标题格式：歌曲名 - 歌手
-            const fullTitle = musicAuthor ? `${musicTitle} - ${musicAuthor}` : musicTitle;
 
             // --- 2. 根据配置类型发送消息 ---
             if (this.douyinBGMSendType === 'card') {
@@ -1525,7 +1538,7 @@ export class tools extends plugin {
                 }
 
                 // 发送自定义音乐卡片
-                await sendCustomMusicCard(e, douUrl, musicUrl, fullTitle, musicImage);
+                await sendCustomMusicCard(e, douUrl, musicUrl, musicTitle, musicImage, "custom", musicAuthor);
             } else {
                 // --- 语音消息 ---
 
@@ -1614,10 +1627,10 @@ export class tools extends plugin {
     }
 
     /**
-     * 获取 B站评论并渲染为图片
+     * 获取 B站评论并渲染为图片（支持视频/动态/专栏）
      * @param e
-     * @param oid 视频 aid
-     * @param context 视频上下文
+     * @param oid 评论区ID（视频为 aid，专栏为 cvid，动态为 basic.comment_id_str）
+     * @param context 评论上下文
      */
     async biliComment(e, oid, context = {}) {
         if (!this.biliComments || !oid) {
@@ -1625,7 +1638,9 @@ export class tools extends plugin {
         }
         try {
             const commentLimit = Number(this.biliCommentCount) > 0 ? Number(this.biliCommentCount) : 5;
+            const commentType = Number(context.type) > 0 ? Number(context.type) : 1;
             const commentsResp = await fetchBiliComments(oid, {
+                type: commentType,
                 commentLimit,
                 sessData: this.biliSessData,
                 ownerMid: context.ownerMid,
@@ -1643,6 +1658,8 @@ export class tools extends plugin {
                     const chunkComments = displayComments.slice(i, i + chunkSize);
                     const renderData = await new BiliComment(e).getData(
                         buildBiliCommentRenderData(commentsResp, chunkComments, {
+                            type: commentType,
+                            commentTitle: context.commentTitle,
                             commentLimit,
                             title: context.title,
                             cover: context.cover,
@@ -1659,6 +1676,8 @@ export class tools extends plugin {
             }
 
             const fallbackData = buildBiliCommentRenderData(commentsResp, displayComments, {
+                type: commentType,
+                commentTitle: context.commentTitle,
                 commentLimit,
                 title: context.title,
                 cover: context.cover,
@@ -1871,12 +1890,12 @@ export class tools extends plugin {
             await this.sendStreamSegment(e, streamUrl);
             return true;
         }
-        // 处理专栏
-        if (e.msg !== undefined && url.includes("read\/cv") || url.includes("read\/mobile")) {
+        // 处理专栏 (旧版专栏链接 新版专栏走下方动态分支)
+        if (url.includes("read/cv") || url.includes("read/mobile")) {
             await this.biliArticle(e, url);
             return true;
         }
-        // 动态处理
+        // 处理动态
         if (url.includes("t.bilibili.com") || url.includes("bilibili.com\/opus") || url.includes("bilibili.com\/dynamic")) {
             if (_.isEmpty(this.biliSessData)) {
                 e.reply("检测到没有填写biliSessData，无法解析动态");
@@ -1989,14 +2008,23 @@ export class tools extends plugin {
      * @returns {Promise<void>}
      */
     async biliArticle(e, url) {
-        const cvid = url.match(/read\/cv(\d+)/)?.[1] || url.match(/read\/mobile\?id=(\d+)/)?.[1];
+        const cvid =
+            url.match(/read\/cv(\d+)/)?.[1] ||
+            url.match(/read\/mobile\/(\d+)/)?.[1] ||
+            url.match(/read\/mobile\?(?:[^#]*&)?id=(\d+)(?=[&#]|$)/)?.[1];
+        if (!cvid) {
+            return;
+        }
         const articleResp = await fetchWithRetry(BILI_ARTICLE_INFO.replace("{}", cvid), {
             headers: {
                 ...BILI_HEADER
             }
         });
         const articleData = (await articleResp.json()).data;
-        const { title, author_name, origin_image_urls } = articleData;
+        if (!articleData) {
+            return;
+        }
+        const { title, author_name, origin_image_urls, banner_url, mid } = articleData;
         if (origin_image_urls) {
             const titleMsg = {
                 message: { type: "text", text: `标题：${title}\n作者：${author_name}` },
@@ -2013,6 +2041,12 @@ export class tools extends plugin {
 
             await sendImagesInBatches(e, imageMessages, this.imageBatchThreshold);
         }
+        await this.biliComment(e, cvid, {
+            type: 12,
+            title,
+            cover: banner_url || origin_image_urls?.[0] || "",
+            ownerMid: mid,
+        });
     }
 
     /**
@@ -2331,25 +2365,31 @@ export class tools extends plugin {
 
         try {
             // 获取动态数据
-            const { title, paragraphs } = await getDynamic(dynamicId, session);
+            const dynamicResult = await getDynamic(dynamicId, session);
+            if (dynamicResult.fallbackArticleId) {
+                await this.biliArticle(e, `https://www.bilibili.com/read/cv${dynamicResult.fallbackArticleId}`);
+                return url;
+            }
+            const { title, paragraphs, commentId, commentType, ownerMid, cover } = dynamicResult;
+
             // 发送识别消息
             let identifyText = `${this.identifyPrefix}识别：哔哩哔哩动态`;
             if (title) {
                 identifyText += `\n📝 标题：${title}`;
             }
-            await e.reply(identifyText);
-            // 如果没有内容 直接返回
-            if (!paragraphs || paragraphs.length === 0) {
-                return url;
-            }
+            const identifyMsg = (this.biliDisplayCover && cover)
+                ? [segment.image(cover), identifyText]
+                : identifyText;
+            await replyWithRetry(e, Bot, identifyMsg);
+
             // 构建合并转发消息
             const forwardMsgList = [];
             const MSG_ELEMENT_LIMIT = this.msgElementLimit;
             let currentMsg = []; // 当前消息段
             let elementCount = 0; // 当前元素计数
-            let hasAddedIntro = false;
-            let textBuffer = []; // 文本缓冲区 用于合并连续的文本段落
+            let textBuffer = []; // 文本段落缓冲区
             let topicBuffer = []; // 话题缓冲区
+
             // 检查并处理消息限制
             const checkAndResetIfLimitReached = () => {
                 if (elementCount >= MSG_ELEMENT_LIMIT) {
@@ -2363,64 +2403,48 @@ export class tools extends plugin {
                 }
             };
 
+            const flushTextBuffers = () => {
+                if (textBuffer.length === 0 && topicBuffer.length === 0) {
+                    return;
+                }
+                const blocks = [];
+                if (topicBuffer.length > 0) {
+                    blocks.push(topicBuffer.join('\n'));
+                }
+                if (textBuffer.length > 0) {
+                    // 段落之间保留空行 单段内部换行原样保留
+                    blocks.push(textBuffer.join('\n\n'));
+                }
+                currentMsg.push(blocks.join('\n\n'));
+                elementCount++;
+                textBuffer = [];
+                topicBuffer = [];
+                checkAndResetIfLimitReached();
+            };
+
+            const textBlockTypes = new Set(['text', 'pic_comment', 'quote', 'list', 'code', 'link_card', 'divider']);
+
             // 按原始顺序遍历段落
-            for (let i = 0; i < paragraphs.length; i++) {
-                const para = paragraphs[i];
-                if (para.type === 'text') {
-                    // 文字段落
-                    textBuffer.push(para.content);
-                } else if (para.type === 'topic') {
-                    // 话题段落
+            for (const para of paragraphs) {
+                if (para.type === 'topic') {
                     topicBuffer.push(para.content);
+                } else if (textBlockTypes.has(para.type)) {
+                    textBuffer.push(para.content);
+                } else if (para.type === 'blank') {
+                    // 忽略显式空行避免过多换行
+                    continue;
                 } else if (para.type === 'image') {
                     // 遇到图片时 先处理积累的文本和话题
-                    if (textBuffer.length > 0 || topicBuffer.length > 0) {
-                        let combinedText = '';
-                        // 如果是第一个文字段落 添加话题和简介标记
-                        if (!hasAddedIntro) {
-                            if (topicBuffer.length > 0) {
-                                combinedText += topicBuffer.join('\n') + '\n';
-                            }
-                            combinedText += '📄 简介：' + textBuffer.join('\n');
-                            hasAddedIntro = true;
-                        } else {
-                            if (topicBuffer.length > 0) {
-                                combinedText += topicBuffer.join('\n') + '\n';
-                            }
-                            combinedText += textBuffer.join('\n');
-                        }
-                        currentMsg.push(combinedText);
-                        elementCount++;
-                        textBuffer = [];
-                        topicBuffer = [];
-                        checkAndResetIfLimitReached();
-                    }
+                    flushTextBuffers();
                     // 添加图片
                     currentMsg.push(segment.image(para.url));
                     elementCount++;
                     checkAndResetIfLimitReached();
                 }
-                // 如果是最后一个段落且有未处理的文本
-                if (i === paragraphs.length - 1 && (textBuffer.length > 0 || topicBuffer.length > 0)) {
-                    let combinedText = '';
-                    if (!hasAddedIntro) {
-                        if (topicBuffer.length > 0) {
-                            combinedText += topicBuffer.join('\n') + '\n';
-                        }
-                        combinedText += '📄 简介：' + textBuffer.join('\n');
-                        hasAddedIntro = true;
-                    } else {
-                        if (topicBuffer.length > 0) {
-                            combinedText += topicBuffer.join('\n') + '\n';
-                        }
-                        combinedText += textBuffer.join('\n');
-                    }
-                    currentMsg.push(combinedText);
-                    elementCount++;
-                    textBuffer = [];
-                    topicBuffer = [];
-                }
             }
+            // 处理末尾剩余的文本和话题
+            flushTextBuffers();
+
             // 添加最后一组消息
             if (currentMsg.length > 0) {
                 forwardMsgList.push({
@@ -2436,6 +2460,15 @@ export class tools extends plugin {
                     const singleForwardMsg = await Bot.makeForwardMsg([msgNode]);
                     await e.reply(singleForwardMsg);
                 }
+            }
+            if (commentId && commentType) {
+                const firstText = paragraphs.find(p => p.type === 'text' && p.content)?.content?.replace(/\s+/g, ' ').trim();
+                await this.biliComment(e, commentId, {
+                    type: commentType,
+                    title: title || firstText,
+                    cover,
+                    ownerMid,
+                });
             }
         } catch (err) {
             logger.error(`[R插件][哔哩哔哩动态] 解析失败: ${err.message}`);
@@ -2952,19 +2985,22 @@ export class tools extends plugin {
         const fullDesc = String(desc ?? "");
         // 预览消息和完整转发共用同一个头部，避免两处文案不一致
         const header = `${this.identifyPrefix}识别：小红书, ${title}`;
-        // prefixMsg 只放进预览消息，例如视频封面；完整转发只保留标题和原始描述
-        const previewMsg = [...prefixMsg, `${header}\n${truncateString(fullDesc, maxLen)}`];
 
-        // 必须等待预览先发出，防止完整转发先于预览抵达
-        await replyWithRetry(e, Bot, previewMsg.length === 1 ? previewMsg[0] : previewMsg);
-
-        // 描述未超长时，预览已经包含完整内容，不再额外发送合并转发
+        // 描述未超长时，直接发出完整内容
         if (fullDesc.length <= maxLen) {
+            // prefixMsg 只放进预览消息，例如视频封面
+            const directMsg = [...prefixMsg, `${header}\n${fullDesc}`];
+            await replyWithRetry(e, Bot, directMsg.length === 1 ? directMsg[0] : directMsg);
             return;
         }
 
+        // 超过长度时，先直接发送识别信息，再合并转发完整正文
+        const headerMsg = [...prefixMsg, header];
+        // 必须等待识别信息先发出，防止合并转发先于识别信息抵达
+        await replyWithRetry(e, Bot, headerMsg.length === 1 ? headerMsg[0] : headerMsg);
+
         // 超长描述用合并转发承载全文，避免普通消息过长影响可读性或发送成功率
-        const forwardMsg = await Bot.makeForwardMsg(textArrayToMakeForward(e, [header, fullDesc]));
+        const forwardMsg = await Bot.makeForwardMsg(textArrayToMakeForward(e, [fullDesc]));
         await replyWithRetry(e, Bot, forwardMsg);
     }
 

@@ -1,6 +1,6 @@
 # R 插件 · AstrBot 移植版
 
-适用于 AstrBot 的 QQ OneBot v11（`aiocqhttp`）适配器，例如 NapCat。移植自 [zhiyu1998/rconsole-plugin](https://github.com/zhiyu1998/rconsole-plugin) 的 `cedc79f`，保留上游的木兰宽松许可证第 2 版及 Node.js 解析代码。AstrBot 负责接收消息、管理员鉴权和保存插件配置。
+适用于 AstrBot 的 QQ OneBot v11（`aiocqhttp`）适配器，例如 NapCat。移植自 [zhiyu1998/rconsole-plugin](https://github.com/zhiyu1998/rconsole-plugin) 的 `cedc79f`，已同步上游至 `9a8b3ab`，保留上游的木兰宽松许可证第 2 版及 Node.js 解析代码。AstrBot 负责接收消息、管理员鉴权和保存插件配置。
 
 ## 安装
 
